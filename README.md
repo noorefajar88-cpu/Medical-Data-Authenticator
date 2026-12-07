@@ -2,7 +2,8 @@
 
 A simple command-line tool built with Rust to check healthcare CSV files for common data-quality problems.
 
-Medical Data Authenticator helps users find missing information, duplicate patient IDs, and invalid values. It can also generate reports and create cleaned copies of CSV files.  ## Why I built this
+Medical Data Authenticator helps users find missing information, duplicate patient IDs, and invalid values. It can also generate reports and create cleaned copies of CSV files.                                                  
+## Why I built this
 
 AI agents that read a whole spreadsheet waste time and tokens, and patient
 files are private. Medical Data Authenticator checks a CSV file locally and
