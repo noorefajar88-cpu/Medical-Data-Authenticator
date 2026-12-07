@@ -1,0 +1,474 @@
+# Medical Data Authenticator
+
+A simple command-line tool built with Rust to check healthcare CSV files for common data-quality problems.
+
+Medical Data Authenticator helps users find missing information, duplicate patient IDs, and invalid values. It can also generate reports and create cleaned copies of CSV files.
+
+It is built for **The Agentic OS** challenge: one binary that is friendly to AI agents (compact `--json` output, stdin piping, exit codes, a `context` command, never waits for input in a pipe) and to the people who own the data (plain-English tables, local-only processing).
+
+**Quick install (Linux aarch64, static binary):**
+
+```bash
+BASE=https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download
+curl -fLO $BASE/linux-aarch64 && curl -fLO $BASE/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+chmod +x linux-aarch64 && ./linux-aarch64 --version
+```
+
+ 🌐 **Product Website:** [Visit Medical Data Authenticator](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/)
+
+📦 **Pre-built Downloads:** [Download binaries for Linux, macOS, and Windows](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest)
+
+💻 **GitHub Repository:** [View Source Code](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator)
+
+## 1. Features
+
+- **CSV Import:** Read CSV files and count records.
+- **Data Validation:** Check whether required information is present and valid.
+- **Duplicate Detection:** Find patient IDs that appear more than once.
+- **Missing Values:** Identify empty fields.
+- **Invalid Values:** Check patient IDs, ages, blood groups, and dates.
+- **Interactive Reports:** View validation results through a simple terminal menu.
+- **CSV Cleaning:** Remove unnecessary spaces and standardize supported date and blood group formats.
+- **JSON Export:** Save validation results in a structured format, optionally capped with `--limit N` to save tokens.
+- **Any Delimiter:** Comma, semicolon (common in German/EU Excel exports), tab and pipe files are detected automatically.
+- **Configurable Duplicates:** Treat repeated `patient_id` values as duplicates, or allow repeat visits with `--unique id+date`.
+- **Agent-Safe:** The interactive menu only appears in a real terminal. In pipes, scripts and agents the tool prints the full issue list and exits.
+- **Patient ID Redaction:** Replace patient IDs in reports with labels such as ID#1 and ID#2.
+- **Text Reports:** Save detailed validation results in a text file, with `--redact` to hide patient IDs.
+
+## 2. Technologies Used
+
+- Rust – Main programming language.
+- Cargo – Builds and manages the project.
+- CSV – Reads and processes CSV files.
+- Git and GitHub – Manages the source code.
+- GitHub Actions – Automates builds and testing.
+
+## 3. Requirements
+
+Before installing the project, you need:
+
+- macOS, Windows, or Linux.
+- Git installed.
+- Rust and Cargo installed.
+
+### Install Rust
+
+Visit the official Rust website:
+
+[https://rustup.rs/](https://rustup.rs/)
+
+Follow the installation instructions for your operating system.
+
+To check whether Rust and Cargo are installed, open your terminal and run:
+
+```
+rustc --version
+cargo --version
+```
+
+To check Git:
+
+```
+git --version
+```
+
+## 4. Install Tool and Run Locally
+
+Follow these steps to download and run the project on your computer.
+
+### Step 1: Clone the repository
+
+```
+git clone https://github.com/noorefajar88-cpu/Medical-Data-Authenticator.git
+```
+
+### Step 2: Open the project folder
+
+```
+cd Medical-Data-Authenticator
+```
+
+### Step 3: Build the project
+
+```
+cargo build --release
+```
+
+This downloads the required dependencies and builds the application.
+
+### Step 4: Check the installation
+
+```
+cargo run -- --version
+```
+
+If the installation is successful, the program will display its version (`data-authenticator 0.3.0`).
+
+## 5. View the Product Website
+
+The product website is included in the `docs` folder.
+
+After downloading or cloning the repository, open the project folder in your terminal and use the command for your operating system.
+
+**Windows Command Prompt:**
+
+```cmd
+start docs\index.html
+```
+
+**Windows PowerShell:**
+
+```powershell
+Start-Process .\docs\index.html
+```
+
+**macOS:**
+
+```bash
+open docs/index.html
+```
+
+**Linux desktop:**
+
+```bash
+xdg-open docs/index.html
+```
+
+The website will open in your default browser. No additional installation is required.
+
+## 6. Install a Pre-Built Binary
+
+You can download a ready-to-run application from [the latest release](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest), without installing Rust or compiling the project.
+
+Download the binary for your operating system from the website's **Download** cards. Place the downloaded file in the main project folder, next to the `sample-data` folder. Open a terminal in that folder and use the matching commands below.
+
+### Linux aarch64 (ARM64)
+
+Download: [linux-aarch64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/linux-aarch64)
+
+```bash
+chmod +x ./linux-aarch64
+./linux-aarch64 --version
+./linux-aarch64 validate sample-data/patients.csv
+```
+
+### Linux x86_64 (Intel/AMD 64-bit)
+
+Download: [linux-x86_64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/linux-x86_64)
+
+```bash
+chmod +x ./linux-x86_64
+./linux-x86_64 --version
+./linux-x86_64 validate sample-data/patients.csv
+```
+
+### macOS aarch64 (Apple Silicon M1/M2/M3/M4)
+
+Download: [macos-aarch64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/macos-aarch64)
+
+```bash
+chmod +x ./macos-aarch64
+./macos-aarch64 --version
+./macos-aarch64 validate sample-data/patients.csv
+```
+
+### Windows x86_64 (64-bit)
+
+Download: [windows-x86_64.exe](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/windows-x86_64.exe)
+
+**Windows Command Prompt:**
+
+```cmd
+windows-x86_64.exe --version
+windows-x86_64.exe validate sample-data\patients.csv
+```
+
+**Windows PowerShell:**
+
+```powershell
+.\windows-x86_64.exe --version
+.\windows-x86_64.exe validate sample-data\patients.csv
+```
+
+Use the binary that matches both your operating system and processor architecture. These commands assume the downloaded binary is in the project folder. If your CSV file is stored somewhere else, provide its full or relative path.
+
+## 7. Prepare Your CSV File
+
+You can use the included example file:
+
+`sample-data/patients.csv`
+
+OR You can also provide the path to your own CSV file.
+
+### Required CSV Columns
+
+The tool expects the following five columns:
+
+| Column      | Description         |
+| ----------- | ------------------- |
+| patient_id  | Patient identifier  |
+| name        | Patient name        |
+| age         | Patient age         |
+| blood_group | Patient blood group |
+| date        | Record date         |
+
+Example CSV:
+
+```
+patient_id,name,age,blood_group,date
+P001,Amira Khan,34,A+,2026-10-12
+P002,John Smith,45,O-,2026-10-13
+P003,Sara Ahmed,28,B+,2026-10-14
+```
+
+## 8. How to Use the Tool
+
+Run the following commands from the project folder.
+
+### Import a CSV file
+
+```
+cargo run -- import sample-data/patients.csv
+```
+
+Reads the file and displays information about its records.
+
+### Validate the CSV file
+
+```
+cargo run -- validate sample-data/patients.csv
+```
+
+Checks the file for:
+
+- Missing values.
+- Duplicate patient IDs.
+- Invalid patient IDs.
+- Invalid ages.
+- Invalid blood groups.
+- Invalid dates.
+
+The tool also provides an interactive menu to explore the results.
+
+### Display all validation issues
+
+```
+cargo run -- validate sample-data/patients.csv --all
+```
+
+Displays all identified issues without using the interactive menu.
+
+### Generate a text report
+
+```
+cargo run -- report sample-data/patients.csv data_quality_report.txt
+```
+
+Creates a text report containing a summary and details of the identified problems.
+
+### Fix or clean the CSV file
+
+The `fix` and `clean` commands are aliases. Both safely normalize supported formatting and write a separate output file:
+
+```
+cargo run -- clean sample-data/patients.csv patients_cleaned.csv
+```
+
+Creates a separate cleaned CSV file.
+
+Supported cleaning operations include:
+
+- Removing unnecessary spaces.
+- Standardizing blood group formatting.
+- Converting supported date formats.
+
+The original CSV file is not overwritten.
+
+### Preview cleaning changes
+
+Use `--dry-run` to preview the formatting changes without creating the output file:
+
+```
+cargo run -- clean sample-data/patients.csv patients_cleaned.csv --dry-run
+```
+
+Previews the changes without creating the cleaned file.
+
+### Export validation results as JSON
+
+```
+cargo run -- validate sample-data/patients.csv --json
+```
+
+Produces validation results in JSON format.
+
+To hide patient IDs in the report:
+
+```
+cargo run -- validate sample-data/patients.csv --json --redact
+```
+
+Redaction replaces patient IDs with temporary labels. It does not guarantee complete anonymization.
+
+### Options
+
+Options may be placed before or after the filename.
+
+| Option | Commands | What it does |
+| --- | --- | --- |
+| `--all` | validate | Print every issue without the menu |
+| `--json` | validate | Compact machine-readable output |
+| `--redact` | validate, report | Replace patient IDs with `ID#1`, `ID#2` |
+| `--limit N` | validate | List only the first N issues; counts still cover the whole file |
+| `--delimiter D` | validate, report, import, fix | `,` `;` `tab` or `pipe`; default is auto-detect |
+| `--unique id\|id+date` | validate, report | What counts as a duplicate; default `id` |
+| `--dry-run` | fix, clean | Preview changes without writing a file |
+
+Row numbers match spreadsheet rows: the header is row 1, the first record is row 2.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | All records valid, or the command succeeded |
+| 1 | File error, missing column or invalid command-line argument |
+| 2 | Validation finished and found data-quality issues |
+
+### Use from scripts and AI agents
+
+```bash
+data-authenticator context                      # rules and exit codes in about 25 lines
+cat patients.csv | data-authenticator validate - --json --redact --limit 50
+echo $?                                         # 2 means issues were found
+```
+
+The tool never waits for keyboard input unless both stdin and stdout are terminals, so it cannot hang an automated job.
+
+## 9. Run the Compiled Application
+
+After building the project, you can run the compiled program directly.
+
+**macOS and Linux:**
+
+```
+./target/release/data-authenticator validate sample-data/patients.csv
+```
+
+**Windows PowerShell:**
+
+```
+.\target\release\data-authenticator.exe validate sample-data\patients.csv
+```
+
+You can also install it locally using:
+
+```
+cargo install --path .
+```
+
+After installation, you can run:
+
+```
+data-authenticator --version
+```
+
+## 10. Run the Tests
+
+The project includes automated tests.
+
+To run them:
+
+```
+cargo test
+```
+
+This checks whether the implemented features behave as expected.
+
+## 11. Project Structure
+
+```
+Medical-Data-Authenticator/
+│
+├── .github/workflows/
+│   └── main.yml
+│
+├── docs/
+│   ├── index.html
+│   └── demo.cast
+│
+├── sample-data/
+│   └── patients.csv
+│
+├── scripts/
+│   ├── token_benchmark.py
+│   └── benchmark_results.json
+│
+├── src/
+│   ├── main.rs
+│   └── lib.rs
+│
+├── tests/
+│   └── cli_tests.rs
+│
+├── .gitignore
+├── Cargo.toml
+├── Cargo.lock
+├── LICENSE
+└── README.md
+```
+
+## 12. Measured Token Savings, Business Model and Roadmap
+
+### Token savings (measured)
+
+An agent that reads a raw CSV pays for every row. The table compares that with `validate --json --redact` on 10,000 synthetic rows (fixed random seed). Tokens are estimated as characters / 4 for both sides, so the percentages are a fair comparison but not an exact bill from any model. Positive percentages mean fewer tokens than the raw CSV; a negative percentage means more.
+
+| Rows with a problem | Issues found | Raw CSV (est. tokens) | JSON, all issues (saved) | JSON, `--limit 50` (saved) |
+| --- | --- | --- | --- | --- |
+| 0% | 0 | 89,443 | 74 (99.9%) | 74 (99.9%) |
+| 1% | 94 | 89,448 | 4,549 (94.9%) | 2,432 (97.3%) |
+| 2% | 176 | 89,439 | 8,445 (90.6%) | 2,415 (97.3%) |
+| 10% | 978 | 89,420 | 46,504 (48.0%) | 2,435 (97.3%) |
+| 30% | 2,910 | 89,298 | 138,726 (-55.4%) | 2,436 (97.3%) |
+
+On a very dirty file the full JSON is larger than the CSV, which is why `--limit` exists. Reproduce with:
+
+```bash
+cargo build --release
+python3 scripts/token_benchmark.py
+```
+
+### Who it is for and how it is marketed
+
+- **AI agent builders:** fewer tokens, deterministic exit codes, no hanging prompts. Channels: Hacker News (Show HN), r/rust, dev.to, agent-skill directories.
+- **Clinic and lab data coordinators:** plain-English tables and safe formatting repair, fully offline.
+- **Health-tech teams with data-governance rules:** local processing and ID pseudonymization before any automated tool sees the output.
+
+### Business model (planned, nothing is for sale yet)
+
+The CLI stays free and MIT-licensed. Planned revenue: paid add-ons (custom schema files, batch directory audits, signed audit receipts) and one-time onboarding projects for clinics. See the pricing section of the product website. Those add-ons are on the roadmap and are not part of this repository yet.
+
+## 13. Privacy and Limitations
+
+- The application processes CSV files locally on your computer.
+- It does not require an online account or a remote server to validate files.
+- Patient ID redaction is available for reports.
+- Redaction does not guarantee that all identifying information has been removed.
+- The tool does not automatically fill in missing patient information.
+- It does not verify whether medical information is clinically correct.
+
+**Important:** This project is an educational software prototype. It is not certified medical software and should not be used as a replacement for approved healthcare data-quality systems.
+
+Use fictional or properly authorized data when testing the application.
+
+## 14. License
+
+This project is distributed under the MIT License.
+
+---
+
+**Medical Data Authenticator**
+
+A simple tool to identify common data-quality problems in healthcare CSV files.

@@ -1,0 +1,51 @@
+{
+  "rows": 10000,
+  "method": "tokens = characters / 4",
+  "results": [
+    {
+      "bad_row_rate": 0.0,
+      "issues": 0,
+      "raw_tokens": 89443,
+      "json_tokens": 74,
+      "saved_percent": 99.9,
+      "json_limit50_tokens": 74,
+      "saved_limit50_percent": 99.9
+    },
+    {
+      "bad_row_rate": 0.01,
+      "issues": 94,
+      "raw_tokens": 89448,
+      "json_tokens": 4549,
+      "saved_percent": 94.9,
+      "json_limit50_tokens": 2432,
+      "saved_limit50_percent": 97.3
+    },
+    {
+      "bad_row_rate": 0.02,
+      "issues": 176,
+      "raw_tokens": 89439,
+      "json_tokens": 8445,
+      "saved_percent": 90.6,
+      "json_limit50_tokens": 2415,
+      "saved_limit50_percent": 97.3
+    },
+    {
+      "bad_row_rate": 0.1,
+      "issues": 978,
+      "raw_tokens": 89420,
+      "json_tokens": 46504,
+      "saved_percent": 48.0,
+      "json_limit50_tokens": 2435,
+      "saved_limit50_percent": 97.3
+    },
+    {
+      "bad_row_rate": 0.3,
+      "issues": 2910,
+      "raw_tokens": 89298,
+      "json_tokens": 138726,
+      "saved_percent": -55.4,
+      "json_limit50_tokens": 2436,
+      "saved_limit50_percent": 97.3
+    }
+  ]
+}

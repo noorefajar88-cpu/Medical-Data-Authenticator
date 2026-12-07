@@ -1,0 +1,7 @@
+patient_id,name,age,blood_group,date
+P001,Alex Morgan,25,A+,2000-01-10
+P002,Sara Khan,31,O-,1995-08-21
+P003,Ali Ahmed,,B+,not-a-date
+P001,Alex Morgan,25,A+,2000-01-10
+P005,Maria Rossi,28,,1998-02-10
+P006,Jamie Lee,145,C+,2020-15-40

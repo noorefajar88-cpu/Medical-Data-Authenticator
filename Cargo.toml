@@ -1,0 +1,18 @@
+[package]
+name = "data-authenticator"
+version = "0.3.0"
+edition = "2021"
+description = "A local-first, privacy-conscious CSV quality gatekeeper for AI agents"
+license = "MIT"
+repository = "https://github.com/noorefajar88-cpu/Medical-Data-Authenticator"
+readme = "README.md"
+keywords = ["csv", "validation", "healthcare", "cli", "ai-agents"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+csv = "1.3"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
