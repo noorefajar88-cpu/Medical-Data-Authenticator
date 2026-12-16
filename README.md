@@ -339,13 +339,9 @@ The website will open in your default browser. No additional installation is req
 
 ## 9. Install a Pre-Built Binary
 
-You can download a ready-to-run application from the [Download section of the product website](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads), without installing Rust or compiling the project.
-
-Choose the binary for your operating system. Place the downloaded file in the main project folder, next to the `sample-data` folder. Open a terminal in that folder and use the matching commands below.
+Download a ready-to-run binary from the [Download section of the product website](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads). No Rust installation or compiling is needed. Choose the binary that matches your operating system and processor, place it in the project folder next to `sample-data`, and open a terminal there to run the commands below. If your CSV file is stored somewhere else, provide its full or relative path.
 
 ### Linux aarch64 (ARM64)
-
-Download: [linux-aarch64](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)
 
 ```bash
 chmod +x ./linux-aarch64
@@ -355,8 +351,6 @@ chmod +x ./linux-aarch64
 
 ### Linux x86_64 (Intel/AMD 64-bit)
 
-Download: [linux-x86_64](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)
-
 ```bash
 chmod +x ./linux-x86_64
 ./linux-x86_64 --version
@@ -365,8 +359,6 @@ chmod +x ./linux-x86_64
 
 ### macOS aarch64 (Apple Silicon M1/M2/M3/M4)
 
-Download: [macos-aarch64](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)
-
 ```bash
 chmod +x ./macos-aarch64
 ./macos-aarch64 --version
@@ -374,8 +366,6 @@ chmod +x ./macos-aarch64
 ```
 
 ### Windows x86_64 (64-bit)
-
-Download: [windows-x86_64.exe](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)
 
 **Windows Command Prompt:**
 
@@ -390,8 +380,6 @@ windows-x86_64.exe validate sample-data\patients.csv
 .\windows-x86_64.exe --version
 .\windows-x86_64.exe validate sample-data\patients.csv
 ```
-
-Use the binary that matches both your operating system and processor architecture. These commands assume the downloaded binary is in the project folder. If your CSV file is stored somewhere else, provide its full or relative path.
 
 ## 10. Prepare Your CSV File
 
