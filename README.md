@@ -490,9 +490,3 @@ Use fictional or properly authorized data when testing the application.
 ## 14. License
 
 This project is distributed under the MIT License.
-
----
-
-**Medical Data Authenticator**
-
-A simple tool to identify common data-quality problems in healthcare CSV files.
