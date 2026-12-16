@@ -274,6 +274,30 @@ Then open `privacy_report.txt` (see "Generate a text report" above). It lists `I
 
 Patient names never appear in validation output or reports, with or without `--redact`. The `fix`/`clean` command is different: it writes a corrected copy of your data, so that file still contains real names and IDs.
 
+### How do I fix a problem if the IDs are hidden?
+
+Use the row number. Every problem shows the exact spreadsheet row (the header is row 1, the first patient is row 2), and hiding only changes the report, never your file.
+
+1. Open the original CSV in a spreadsheet app.
+2. Go to the row number from the report, for example row 3 for `ID#1 | Missing age`. You'll see the real patient there.
+3. Check the source record and correct the value.
+4. Run the check again to confirm the problem is gone.
+
+On your own computer you can also leave out `--redact` to see the real IDs. A typical workflow: the AI agent gets the `--redact` output, and a staff member fixes the rows.
+
+What is fixed automatically, and what isn't:
+
+| Problem | Fixed by `fix` / `clean`? |
+| --- | --- |
+| Extra spaces, e.g. `" P101 "` | Yes, trimmed |
+| Blood group written `o+` | Yes, becomes `O+` |
+| Date written `2026/10/16` | Yes, becomes `2026-10-16` |
+| Missing age, name or date | No, check the source record |
+| Duplicate patient ID | No, decide which record is correct |
+| Impossible value, e.g. age `200` | No, check the source record |
+
+The tool never guesses medical information, because an invented value in a patient record could be harmful.
+
 ### Options
 
 Options may be placed before or after the filename.

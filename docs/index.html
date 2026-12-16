@@ -712,6 +712,10 @@ Invalid or ambiguous clinical values were not guessed.
                 <div id="q3" class="accordion-collapse collapse" data-bs-parent="#faqList"><div class="accordion-body">Never. Repairs are written to a separate file, and <code>--dry-run</code> lets you preview them first. Missing values are flagged, not guessed.</div></div>
               </div>
               <div class="accordion-item">
+                <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#q6">How do I fix a problem if the IDs are hidden?</button></h3>
+                <div id="q6" class="accordion-collapse collapse" data-bs-parent="#faqList"><div class="accordion-body">Use the row number. Every problem shows the exact spreadsheet row (the header is row 1), so open your original file, go to that row and you'll see the real patient. Hiding only changes the report, never your file. On your own computer you can also run the check without <code>--redact</code> to see the real IDs. The usual workflow: the AI agent gets the hidden version, and a staff member fixes the rows. Spaces, blood-group spelling and date formats are fixed automatically with <code>fix</code>; missing or impossible values are never guessed and need a person to check the source record.</div></div>
+              </div>
+              <div class="accordion-item">
                 <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#q4">Is it really free?</button></h3>
                 <div id="q4" class="accordion-collapse collapse" data-bs-parent="#faqList"><div class="accordion-body">Yes. The command-line tool is open source under the MIT licence, with no row limit and no licence key.</div></div>
               </div>
