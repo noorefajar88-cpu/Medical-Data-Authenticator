@@ -1,0 +1,6 @@
+patient_id,name,age,blood_group,date
+P101,Anna Weber,34,A+,2026-10-12
+P102,Jonas Keller,,B+,2026-10-13
+P101,Lena Fischer,45,O-,2026-10-14
+P104,Max Schneider,200,AB+,2026-10-15
+P105,Sara Ahmed,28,X+,2026/10/16

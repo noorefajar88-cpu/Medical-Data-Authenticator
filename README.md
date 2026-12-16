@@ -222,6 +222,58 @@ cargo run -- validate sample-data/patients.csv --json --redact
 
 Redaction replaces patient IDs with temporary labels. It does not guarantee complete anonymization.
 
+### Check that patient IDs are hidden
+
+The file `sample-data/privacy-test.csv` contains five patients with realistic names and IDs (`P101` appears twice) and four rows with problems. Use it to see redaction work.
+
+**1. Without redaction**, the real IDs (`P101`, `P102`, `P104`, `P105`) appear in the table:
+
+```
+cargo run -q -- validate sample-data/privacy-test.csv --all
+```
+
+**2. With redaction**, the same table shows `ID#1` to `ID#4` instead:
+
+```
+cargo run -q -- validate sample-data/privacy-test.csv --all --redact
+```
+
+```
+3     | ID#1        | Missing age
+4     | ID#2        | Duplicate patient ID (first seen on row 2)
+5     | ID#3        | Age must be a whole number between 0 and 130
+6     | ID#4        | Unrecognized blood group format
+6     | ID#4        | Date must be a real calendar date in YYYY-MM-DD format
+```
+
+The same patient always gets the same label (row 6 has two problems, both `ID#4`). Labels are numbered in the order problems are listed.
+
+**3. Search the output for anything private.** This looks for every real ID and name in the file:
+
+macOS and Linux:
+
+```bash
+cargo run -q -- validate sample-data/privacy-test.csv --json --redact | grep -E "P10|Anna|Jonas|Lena|Max|Sara" || echo "Nothing private found"
+```
+
+Windows PowerShell:
+
+```powershell
+if (cargo run -q -- validate sample-data\privacy-test.csv --json --redact | Select-String "P10|Anna|Jonas|Lena|Max|Sara") { "Private data found" } else { "Nothing private found" }
+```
+
+Expected result: `Nothing private found`.
+
+**4. Check a saved report** the same way:
+
+```
+cargo run -q -- report sample-data/privacy-test.csv privacy_report.txt --redact
+```
+
+Then open `privacy_report.txt` (see "Generate a text report" above). It lists `ID#1` to `ID#4` only.
+
+Patient names never appear in validation output or reports, with or without `--redact`. The `fix`/`clean` command is different: it writes a corrected copy of your data, so that file still contains real names and IDs.
+
 ### Options
 
 Options may be placed before or after the filename.
@@ -423,7 +475,8 @@ Medical-Data-Authenticator/
 │   └── demo.cast
 │
 ├── sample-data/
-│   └── patients.csv
+│   ├── patients.csv
+│   └── privacy-test.csv
 │
 ├── scripts/
 │   ├── token_benchmark.py
