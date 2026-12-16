@@ -12,18 +12,9 @@ row numbers and an exit code. It never changes the original file.
 
 It is built for **The Agentic OS** challenge: one binary that is friendly to AI agents (compact `--json` output, stdin piping, exit codes, a `context` command, never waits for input in a pipe) and to the people who own the data (plain-English tables, local-only processing).
 
-**Quick install (Linux aarch64, static binary):**
-
-```bash
-BASE=https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download
-curl -fLO $BASE/linux-aarch64 && curl -fLO $BASE/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS
-chmod +x linux-aarch64 && ./linux-aarch64 --version
-```
-
  🌐 **Product Website:** [Visit Medical Data Authenticator](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/)
 
-📦 **Pre-built Downloads:** [Download binaries for Linux, macOS, and Windows](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest)
+📦 **Pre-built Downloads:** [Download binaries for Linux, macOS, and Windows](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)
 
 💻 **GitHub Repository:** [View Source Code](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator)
 
@@ -347,6 +338,15 @@ Download a ready-to-run binary from the [Download section of the product website
 chmod +x ./linux-aarch64
 ./linux-aarch64 --version
 ./linux-aarch64 validate sample-data/patients.csv
+```
+
+To download and verify it from the terminal instead (for example on a server without a browser):
+
+```bash
+BASE=https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download
+curl -fLO $BASE/linux-aarch64 && curl -fLO $BASE/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS   # prints "linux-aarch64: OK"
+chmod +x linux-aarch64 && ./linux-aarch64 --version
 ```
 
 ### Linux x86_64 (Intel/AMD 64-bit)
