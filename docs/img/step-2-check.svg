@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" role="img" aria-label="Problems highlighted in plain English">
+  <rect width="240" height="160" rx="20" fill="#e8f0fe"/>
+  <circle cx="34" cy="130" r="8" fill="#ff7a59" opacity=".8"/>
+  <rect x="22" y="26" width="178" height="108" rx="14" fill="#fff" stroke="#d6e2f5" stroke-width="2"/>
+  <g font-family="Inter, Arial, sans-serif" font-size="11" font-weight="600">
+    <circle cx="42" cy="52" r="8" fill="#ffe4dc"/><text x="38" y="56" fill="#e0562f">!</text>
+    <text x="58" y="56" fill="#12263f">Row 4 · missing age</text>
+    <circle cx="42" cy="80" r="8" fill="#fff1cc"/><text x="38" y="84" fill="#b7791f">!</text>
+    <text x="58" y="84" fill="#12263f">Row 5 · duplicate ID</text>
+    <circle cx="42" cy="108" r="8" fill="#dcfce7"/>
+    <path d="M38 108l3 3 5-6" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="58" y="112" fill="#12263f">2 rows are clean</text>
+  </g>
+  <circle cx="204" cy="30" r="20" fill="#3b82f6"/>
+  <circle cx="201" cy="27" r="7" fill="none" stroke="#fff" stroke-width="3.5"/>
+  <path d="M206 32l6 6" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+</svg>
