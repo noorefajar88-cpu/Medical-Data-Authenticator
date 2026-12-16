@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" role="img" aria-label="A cleaned copy and a short report for an AI agent">
+  <rect width="240" height="160" rx="20" fill="#fff4e0"/>
+  <circle cx="212" cy="132" r="9" fill="#14b89a" opacity=".7"/>
+  <rect x="30" y="34" width="96" height="100" rx="12" fill="#fff" stroke="#f2dfbd" stroke-width="2"/>
+  <g fill="#dcfce7"><rect x="44" y="52" width="68" height="10" rx="5"/><rect x="44" y="70" width="58" height="10" rx="5"/><rect x="44" y="88" width="64" height="10" rx="5"/></g>
+  <circle cx="110" cy="122" r="16" fill="#16a34a"/>
+  <path d="M102 122l6 6 10-11" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="138" y="44" width="78" height="64" rx="12" fill="#12263f"/>
+  <text x="150" y="72" font-family="Menlo, monospace" font-size="16" font-weight="700" fill="#5eead4">{ }</text>
+  <text x="150" y="94" font-family="Inter, Arial, sans-serif" font-size="10" font-weight="600" fill="#cbd5e1">JSON · exit 2</text>
+</svg>
