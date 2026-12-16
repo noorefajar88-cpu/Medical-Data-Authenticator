@@ -524,20 +524,21 @@ Medical-Data-Authenticator/
 
 ### Token savings (measured)
 
-An agent that reads a raw CSV pays for every row. The table compares that with `validate --json --redact` on 10,000 synthetic rows (fixed random seed). Tokens are estimated as characters / 4 for both sides, so the percentages are a fair comparison but not an exact bill from any model. Positive percentages mean fewer tokens than the raw CSV; a negative percentage means more.
+An agent that reads a raw CSV pays for every row. The table compares that with `validate --json --redact` on 10,000 synthetic rows (fixed random seed). Tokens are counted with a real tokenizer: OpenAI's `o200k_base` encoding (used by GPT-4o), via the `tiktoken` library, for both sides. Other models use different tokenizers, so their exact counts differ a little, but the percentage saved stays close. Percentages are rounded down.
 
 | Rows with a problem | Issues found | Raw CSV (est. tokens) | JSON, all issues (saved) | JSON, `--limit 50` (saved) |
 | --- | --- | --- | --- | --- |
-| 0% | 0 | 89,443 | 74 (99.9%) | 74 (99.9%) |
-| 1% | 94 | 89,448 | 4,549 (94.9%) | 2,432 (97.3%) |
-| 2% | 176 | 89,439 | 8,445 (90.6%) | 2,415 (97.3%) |
-| 10% | 978 | 89,420 | 46,504 (48.0%) | 2,435 (97.3%) |
-| 30% | 2,910 | 89,298 | 138,726 (-55.4%) | 2,436 (97.3%) |
+| 0% | 0 | 174,622 | 85 (99.9%) | 85 (99.9%) |
+| 1% | 94 | 174,605 | 4,545 (97.3%) | 2,449 (98.5%) |
+| 2% | 176 | 174,574 | 8,444 (95.1%) | 2,410 (98.6%) |
+| 10% | 978 | 174,318 | 46,573 (73.2%) | 2,411 (98.6%) |
+| 30% | 2,910 | 173,610 | 140,379 (19.1%) | 2,430 (98.6%) |
 
-On a very dirty file the full JSON is larger than the CSV, which is why `--limit` exists. Reproduce with:
+On a very dirty file the full JSON saves much less (19% at 30% bad rows), which is why `--limit` exists. Reproduce with:
 
 ```bash
 cargo build --release
+pip install tiktoken
 python3 scripts/token_benchmark.py
 ```
 
