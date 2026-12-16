@@ -443,7 +443,7 @@ Medical-Data-Authenticator/
 └── README.md
 ```
 
-## 12. Measured Token Savings, Business Model and Roadmap
+## 12. Measured Token Savings and Pricing
 
 ### Token savings (measured)
 
@@ -464,15 +464,17 @@ cargo build --release
 python3 scripts/token_benchmark.py
 ```
 
-### Who it is for and how it is marketed
+### Pricing
 
-- **AI agent builders:** fewer tokens, deterministic exit codes, no hanging prompts. Channels: Hacker News (Show HN), r/rust, dev.to, agent-skill directories.
-- **Clinic and lab data coordinators:** plain-English tables and safe formatting repair, fully offline.
-- **Health-tech teams with data-governance rules:** local processing and ID pseudonymization before any automated tool sees the output.
+| | **Open-Source CLI** | **Pro Add-Ons** | **Clinic Onboarding** |
+| --- | --- | --- | --- |
+| **Price** | $0, forever | $29 / month | €490 / project, one-time |
+| **Status** | Available now | Planned, join the waitlist | Planned, ask us |
+| **For** | Students, solo builders, agent developers and clinics | Teams that run audits every day | Clinics and labs that want hands-on setup |
+| **What you get** | Everything in v0.3.0: `validate`, `fix`, `report`, `import` and `context`; JSON output, stdin piping, ID pseudonymization and `--limit`; delimiter auto-detection; binaries for Linux, macOS and Windows; no account, licence key or row limit | Custom schema files for your own columns and rules; batch audits of a whole folder of CSV files; signed audit receipts for compliance records; email support | Installation and testing on your own workstations; rules adapted to your CSV exports; a staff walkthrough. The source stays MIT, so you keep full control |
+| **Get started** | [Download](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads) | [Join the waitlist](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/issues/new?title=Pro+waitlist&body=Which+Pro+feature+do+you+need+first%3F) | [Ask about onboarding](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/issues/new?title=Onboarding+request&body=Tell+us+about+your+CSV+exports.) |
 
-### Business model (planned, nothing is for sale yet)
-
-The CLI stays free and MIT-licensed. Planned revenue: paid add-ons (custom schema files, batch directory audits, signed audit receipts) and one-time onboarding projects for clinics. See the pricing section of the product website. Those add-ons are on the roadmap and are not part of this repository yet.
+Pro Add-Ons and Clinic Onboarding are not available yet; their prices are target prices.
 
 ## 13. Privacy and Limitations
 
