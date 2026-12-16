@@ -239,7 +239,7 @@
         <div class="col-6 col-lg-3 reveal">
           <div class="stat-card">
             <div class="stat-icon bg-teal-soft"><i class="bi bi-lightning-charge"></i></div>
-            <div class="stat-num"><span class="count" data-to="97">97</span>%</div>
+            <div class="stat-num"><span class="count" data-to="98">98</span>%</div>
             <div class="stat-label">fewer AI tokens<br><small>(10,000 rows, <code>--limit 50</code>)</small></div>
           </div>
         </div>
@@ -423,15 +423,15 @@ Invalid or ambiguous clinical values were not guessed.
                 <tr><th>Rows with a problem</th><th>Issues found</th><th>Raw CSV (tokens)</th><th>JSON, all issues</th><th style="min-width:220px">JSON, <code>--limit 50</code></th></tr>
               </thead>
               <tbody>
-                <tr><td><strong>0%</strong></td><td>0</td><td>89,443</td><td>74 <span class="text-muted-2">(99.9% fewer)</span></td><td><strong>74</strong> <span class="text-success fw-semibold">99.9% fewer</span><div class="bench-bar mt-2"><span style="width:0.5%;background:var(--mda-teal)"></span></div></td></tr>
-                <tr><td><strong>1%</strong></td><td>94</td><td>89,448</td><td>4,549 <span class="text-muted-2">(94.9% fewer)</span></td><td><strong>2,432</strong> <span class="text-success fw-semibold">97.3% fewer</span><div class="bench-bar mt-2"><span style="width:2.7%;background:var(--mda-teal)"></span></div></td></tr>
-                <tr><td><strong>2%</strong></td><td>176</td><td>89,439</td><td>8,445 <span class="text-muted-2">(90.6% fewer)</span></td><td><strong>2,415</strong> <span class="text-success fw-semibold">97.3% fewer</span><div class="bench-bar mt-2"><span style="width:2.7%;background:var(--mda-teal)"></span></div></td></tr>
-                <tr><td><strong>10%</strong></td><td>978</td><td>89,420</td><td>46,504 <span class="text-muted-2">(48.0% fewer)</span></td><td><strong>2,435</strong> <span class="text-success fw-semibold">97.3% fewer</span><div class="bench-bar mt-2"><span style="width:2.7%;background:var(--mda-teal)"></span></div></td></tr>
-                <tr><td><strong>30%</strong></td><td>2,910</td><td>89,298</td><td>138,726 <span class="text-danger">(55% more)</span></td><td><strong>2,436</strong> <span class="text-success fw-semibold">97.3% fewer</span><div class="bench-bar mt-2"><span style="width:2.7%;background:var(--mda-teal)"></span></div></td></tr>
+                <tr><td><strong>0%</strong></td><td>0</td><td>174,622</td><td>85 <span class="text-muted-2">(99.9% fewer)</span></td><td><strong>85</strong> <span class="text-success fw-semibold">99.9% fewer</span><div class="bench-bar mt-2"><span style="width:0.5%;background:var(--mda-teal)"></span></div></td></tr>
+                <tr><td><strong>1%</strong></td><td>94</td><td>174,605</td><td>4,545 <span class="text-muted-2">(97.3% fewer)</span></td><td><strong>2,449</strong> <span class="text-success fw-semibold">98.5% fewer</span><div class="bench-bar mt-2"><span style="width:1.5%;background:var(--mda-teal)"></span></div></td></tr>
+                <tr><td><strong>2%</strong></td><td>176</td><td>174,574</td><td>8,444 <span class="text-muted-2">(95.1% fewer)</span></td><td><strong>2,410</strong> <span class="text-success fw-semibold">98.6% fewer</span><div class="bench-bar mt-2"><span style="width:1.4%;background:var(--mda-teal)"></span></div></td></tr>
+                <tr><td><strong>10%</strong></td><td>978</td><td>174,318</td><td>46,573 <span class="text-muted-2">(73.2% fewer)</span></td><td><strong>2,411</strong> <span class="text-success fw-semibold">98.6% fewer</span><div class="bench-bar mt-2"><span style="width:1.4%;background:var(--mda-teal)"></span></div></td></tr>
+                <tr><td><strong>30%</strong></td><td>2,910</td><td>173,610</td><td>140,379 <span class="text-muted-2">(19.1% fewer)</span></td><td><strong>2,430</strong> <span class="text-success fw-semibold">98.6% fewer</span><div class="bench-bar mt-2"><span style="width:1.4%;background:var(--mda-teal)"></span></div></td></tr>
               </tbody>
             </table>
           </div>
-          <p class="small text-muted-2 mt-3 mb-0">Bars show the <code>--limit 50</code> output as a share of the raw CSV. Tokens are estimated as characters ÷ 4 on both sides, so the percentages compare fairly but are not an exact bill from any model. Summary counts always cover the whole file. Reproduce with <code>python3 scripts/token_benchmark.py</code>.</p>
+          <p class="small text-muted-2 mt-3 mb-0">Bars show the <code>--limit 50</code> output as a share of the raw CSV. Tokens are counted with a real tokenizer (OpenAI's <code>o200k_base</code>, used by GPT-4o) on both sides; other models differ slightly. Percentages are rounded down. Summary counts always cover the whole file. Reproduce with <code>pip install tiktoken</code> and <code>python3 scripts/token_benchmark.py</code>.</p>
         </div>
       </div>
     </section>
@@ -590,7 +590,7 @@ Invalid or ambiguous clinical values were not guessed.
               <h3>AI agent builders</h3>
               <p>Stop paying for an agent to read every row and stop context windows overflowing.</p>
               <ul class="check-list">
-                <li><i class="bi bi-check-circle-fill text-success"></i><span>Around 97% fewer tokens with <code>--limit 50</code></span></li>
+                <li><i class="bi bi-check-circle-fill text-success"></i><span>Around 98% fewer tokens with <code>--limit 50</code></span></li>
                 <li><i class="bi bi-check-circle-fill text-success"></i><span>Exit codes your agent can branch on</span></li>
                 <li><i class="bi bi-check-circle-fill text-success"></i><span>Never hangs waiting for input in a pipe</span></li>
               </ul>
