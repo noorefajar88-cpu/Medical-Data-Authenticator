@@ -112,124 +112,7 @@ cargo run -- --version
 
 If the installation is successful, the program will display its version (`data-authenticator 0.3.0`).
 
-## 5. View the Product Website
-
-The product website is included in the `docs` folder.
-
-After downloading or cloning the repository, open the project folder in your terminal and use the command for your operating system.
-
-**Windows Command Prompt:**
-
-```cmd
-start docs\index.html
-```
-
-**Windows PowerShell:**
-
-```powershell
-Start-Process .\docs\index.html
-```
-
-**macOS:**
-
-```bash
-open docs/index.html
-```
-
-**Linux desktop:**
-
-```bash
-xdg-open docs/index.html
-```
-
-The website will open in your default browser. No additional installation is required.
-
-## 6. Install a Pre-Built Binary
-
-You can download a ready-to-run application from [the latest release](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest), without installing Rust or compiling the project.
-
-Download the binary for your operating system from the website's **Download** cards. Place the downloaded file in the main project folder, next to the `sample-data` folder. Open a terminal in that folder and use the matching commands below.
-
-### Linux aarch64 (ARM64)
-
-Download: [linux-aarch64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/linux-aarch64)
-
-```bash
-chmod +x ./linux-aarch64
-./linux-aarch64 --version
-./linux-aarch64 validate sample-data/patients.csv
-```
-
-### Linux x86_64 (Intel/AMD 64-bit)
-
-Download: [linux-x86_64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/linux-x86_64)
-
-```bash
-chmod +x ./linux-x86_64
-./linux-x86_64 --version
-./linux-x86_64 validate sample-data/patients.csv
-```
-
-### macOS aarch64 (Apple Silicon M1/M2/M3/M4)
-
-Download: [macos-aarch64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/macos-aarch64)
-
-```bash
-chmod +x ./macos-aarch64
-./macos-aarch64 --version
-./macos-aarch64 validate sample-data/patients.csv
-```
-
-### Windows x86_64 (64-bit)
-
-Download: [windows-x86_64.exe](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/windows-x86_64.exe)
-
-**Windows Command Prompt:**
-
-```cmd
-windows-x86_64.exe --version
-windows-x86_64.exe validate sample-data\patients.csv
-```
-
-**Windows PowerShell:**
-
-```powershell
-.\windows-x86_64.exe --version
-.\windows-x86_64.exe validate sample-data\patients.csv
-```
-
-Use the binary that matches both your operating system and processor architecture. These commands assume the downloaded binary is in the project folder. If your CSV file is stored somewhere else, provide its full or relative path.
-
-## 7. Prepare Your CSV File
-
-You can use the included example file:
-
-`sample-data/patients.csv`
-
-OR You can also provide the path to your own CSV file.
-
-### Required CSV Columns
-
-The tool expects the following five columns:
-
-| Column      | Description         |
-| ----------- | ------------------- |
-| patient_id  | Patient identifier  |
-| name        | Patient name        |
-| age         | Patient age         |
-| blood_group | Patient blood group |
-| date        | Record date         |
-
-Example CSV:
-
-```
-patient_id,name,age,blood_group,date
-P001,Amira Khan,34,A+,2026-10-12
-P002,John Smith,45,O-,2026-10-13
-P003,Sara Ahmed,28,B+,2026-10-14
-```
-
-## 8. How to Use the Tool
+## 5. How to Use the Tool
 
 Run the following commands from the project folder.
 
@@ -272,7 +155,37 @@ Displays all identified issues without using the interactive menu.
 cargo run -- report sample-data/patients.csv data_quality_report.txt
 ```
 
-Creates a text report containing a summary and details of the identified problems.
+Creates a text report containing a summary and details of the identified problems. The file is saved in the project folder. You can also save it from the interactive `validate` menu with option **5**, which always writes `data_quality_report.txt`.
+
+To view the report:
+
+**macOS:**
+
+```bash
+cat data_quality_report.txt     # print it in the terminal
+open data_quality_report.txt    # open it in TextEdit
+```
+
+**Linux:**
+
+```bash
+cat data_quality_report.txt     # print it in the terminal
+xdg-open data_quality_report.txt   # open it in the default text editor
+```
+
+**Windows Command Prompt:**
+
+```cmd
+type data_quality_report.txt
+notepad data_quality_report.txt
+```
+
+**Windows PowerShell:**
+
+```powershell
+Get-Content .\data_quality_report.txt
+notepad .\data_quality_report.txt
+```
 
 ### Fix or clean the CSV file
 
@@ -352,7 +265,7 @@ echo $?                                         # 2 means issues were found
 
 The tool never waits for keyboard input unless both stdin and stdout are terminals, so it cannot hang an automated job.
 
-## 9. Run the Compiled Application
+## 6. Run the Compiled Application
 
 After building the project, you can run the compiled program directly.
 
@@ -380,7 +293,7 @@ After installation, you can run:
 data-authenticator --version
 ```
 
-## 10. Run the Tests
+## 7. Run the Tests
 
 The project includes automated tests.
 
@@ -391,6 +304,123 @@ cargo test
 ```
 
 This checks whether the implemented features behave as expected.
+
+## 8. View the Product Website
+
+The product website is included in the `docs` folder.
+
+After downloading or cloning the repository, open the project folder in your terminal and use the command for your operating system.
+
+**Windows Command Prompt:**
+
+```cmd
+start docs\index.html
+```
+
+**Windows PowerShell:**
+
+```powershell
+Start-Process .\docs\index.html
+```
+
+**macOS:**
+
+```bash
+open docs/index.html
+```
+
+**Linux desktop:**
+
+```bash
+xdg-open docs/index.html
+```
+
+The website will open in your default browser. No additional installation is required.
+
+## 9. Install a Pre-Built Binary
+
+You can download a ready-to-run application from [the latest release](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest), without installing Rust or compiling the project.
+
+Download the binary for your operating system from the website's **Download** cards. Place the downloaded file in the main project folder, next to the `sample-data` folder. Open a terminal in that folder and use the matching commands below.
+
+### Linux aarch64 (ARM64)
+
+Download: [linux-aarch64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/linux-aarch64)
+
+```bash
+chmod +x ./linux-aarch64
+./linux-aarch64 --version
+./linux-aarch64 validate sample-data/patients.csv
+```
+
+### Linux x86_64 (Intel/AMD 64-bit)
+
+Download: [linux-x86_64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/linux-x86_64)
+
+```bash
+chmod +x ./linux-x86_64
+./linux-x86_64 --version
+./linux-x86_64 validate sample-data/patients.csv
+```
+
+### macOS aarch64 (Apple Silicon M1/M2/M3/M4)
+
+Download: [macos-aarch64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/macos-aarch64)
+
+```bash
+chmod +x ./macos-aarch64
+./macos-aarch64 --version
+./macos-aarch64 validate sample-data/patients.csv
+```
+
+### Windows x86_64 (64-bit)
+
+Download: [windows-x86_64.exe](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/windows-x86_64.exe)
+
+**Windows Command Prompt:**
+
+```cmd
+windows-x86_64.exe --version
+windows-x86_64.exe validate sample-data\patients.csv
+```
+
+**Windows PowerShell:**
+
+```powershell
+.\windows-x86_64.exe --version
+.\windows-x86_64.exe validate sample-data\patients.csv
+```
+
+Use the binary that matches both your operating system and processor architecture. These commands assume the downloaded binary is in the project folder. If your CSV file is stored somewhere else, provide its full or relative path.
+
+## 10. Prepare Your CSV File
+
+You can use the included example file:
+
+`sample-data/patients.csv`
+
+OR You can also provide the path to your own CSV file.
+
+### Required CSV Columns
+
+The tool expects the following five columns:
+
+| Column      | Description         |
+| ----------- | ------------------- |
+| patient_id  | Patient identifier  |
+| name        | Patient name        |
+| age         | Patient age         |
+| blood_group | Patient blood group |
+| date        | Record date         |
+
+Example CSV:
+
+```
+patient_id,name,age,blood_group,date
+P001,Amira Khan,34,A+,2026-10-12
+P002,John Smith,45,O-,2026-10-13
+P003,Sara Ahmed,28,B+,2026-10-14
+```
 
 ## 11. Project Structure
 
