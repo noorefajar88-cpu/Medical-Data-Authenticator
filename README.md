@@ -339,11 +339,13 @@ The website will open in your default browser. No additional installation is req
 
 ## 9. Install a Pre-Built Binary
 
-Don't want to install Rust? Download the ready-to-run binary for your system from the **Download** section of the [product website](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads). Place the file in the main project folder, next to the `sample-data` folder, open a terminal there and use the matching commands below.
+You can download a ready-to-run application from the [Download section of the product website](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads), without installing Rust or compiling the project.
 
-On macOS and Linux, `chmod +x` makes the downloaded file runnable, `--version` checks that it works, and `validate` runs a first test on the sample file.
+Choose the binary for your operating system. Place the downloaded file in the main project folder, next to the `sample-data` folder. Open a terminal in that folder and use the matching commands below.
 
 ### Linux aarch64 (ARM64)
+
+Download: [linux-aarch64](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)
 
 ```bash
 chmod +x ./linux-aarch64
@@ -353,6 +355,8 @@ chmod +x ./linux-aarch64
 
 ### Linux x86_64 (Intel/AMD 64-bit)
 
+Download: [linux-x86_64](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)
+
 ```bash
 chmod +x ./linux-x86_64
 ./linux-x86_64 --version
@@ -361,6 +365,8 @@ chmod +x ./linux-x86_64
 
 ### macOS aarch64 (Apple Silicon M1/M2/M3/M4)
 
+Download: [macos-aarch64](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)
+
 ```bash
 chmod +x ./macos-aarch64
 ./macos-aarch64 --version
@@ -368,6 +374,8 @@ chmod +x ./macos-aarch64
 ```
 
 ### Windows x86_64 (64-bit)
+
+Download: [windows-x86_64.exe](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)
 
 **Windows Command Prompt:**
 
