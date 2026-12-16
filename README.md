@@ -339,59 +339,20 @@ The website will open in your default browser. No additional installation is req
 
 ## 9. Install a Pre-Built Binary
 
-You can download a ready-to-run application from [the latest release](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest), without installing Rust or compiling the project.
+Don't want to install Rust? Download a ready-to-run binary for your system (Linux, macOS or Windows) from the **Download** section of the [product website](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads), or from [the latest release](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest). Place it in the project folder, next to `sample-data`, and run it from there.
 
-Download the binary for your operating system from the website's **Download** cards. Place the downloaded file in the main project folder, next to the `sample-data` folder. Open a terminal in that folder and use the matching commands below.
-
-### Linux aarch64 (ARM64)
-
-Download: [linux-aarch64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/linux-aarch64)
-
-```bash
-chmod +x ./linux-aarch64
-./linux-aarch64 --version
-./linux-aarch64 validate sample-data/patients.csv
-```
-
-### Linux x86_64 (Intel/AMD 64-bit)
-
-Download: [linux-x86_64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/linux-x86_64)
-
-```bash
-chmod +x ./linux-x86_64
-./linux-x86_64 --version
-./linux-x86_64 validate sample-data/patients.csv
-```
-
-### macOS aarch64 (Apple Silicon M1/M2/M3/M4)
-
-Download: [macos-aarch64](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/macos-aarch64)
+On macOS and Linux, make the file runnable first (replace `macos-aarch64` with the name of the file you downloaded):
 
 ```bash
 chmod +x ./macos-aarch64
-./macos-aarch64 --version
 ./macos-aarch64 validate sample-data/patients.csv
 ```
 
-### Windows x86_64 (64-bit)
-
-Download: [windows-x86_64.exe](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/windows-x86_64.exe)
-
-**Windows Command Prompt:**
-
-```cmd
-windows-x86_64.exe --version
-windows-x86_64.exe validate sample-data\patients.csv
-```
-
-**Windows PowerShell:**
+On Windows (PowerShell):
 
 ```powershell
-.\windows-x86_64.exe --version
 .\windows-x86_64.exe validate sample-data\patients.csv
 ```
-
-Use the binary that matches both your operating system and processor architecture. These commands assume the downloaded binary is in the project folder. If your CSV file is stored somewhere else, provide its full or relative path.
 
 ## 10. Prepare Your CSV File
 
