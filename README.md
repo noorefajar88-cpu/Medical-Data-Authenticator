@@ -16,8 +16,6 @@ It is built for **The Agentic OS** challenge: one binary that is friendly to AI 
 
 📦 **Pre-built Downloads:** [Download binaries for Linux, macOS, and Windows](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)
 
-💻 **GitHub Repository:** [View Source Code](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator)
-
 ## 1. Features
 
 - **CSV Import:** Read CSV files and count records.
