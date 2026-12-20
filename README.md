@@ -10,6 +10,9 @@ files are private. Medical Data Authenticator checks a CSV file locally and
 offline, hides the patient IDs, and gives the agent a short answer with exact
 row numbers and an exit code. It never changes the original file.
 
+The patient check is the built-in specialty, but `join`, `aggregate` and
+`profile` work on **any** CSV file.
+
 It is built for **The Agentic OS** challenge: one binary that is friendly to AI agents (compact `--json` output, stdin piping, exit codes, a `context` command, never waits for input in a pipe) and to the people who own the data (plain-English tables, local-only processing).
 
  🌐 **Product Website:** [Visit Medical Data Authenticator](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/)
@@ -31,6 +34,9 @@ It is built for **The Agentic OS** challenge: one binary that is friendly to AI 
 - **Agent-Safe:** The interactive menu only appears in a real terminal. In pipes, scripts and agents the tool prints the full issue list and exits.
 - **Patient ID Redaction:** Replace patient IDs in reports with labels such as ID#1 and ID#2.
 - **Text Reports:** Save detailed validation results in a text file, with `--redact` to hide patient IDs.
+- **Join & Aggregate (any CSV):** Combine two files on a shared column and summarize them (count, sum, average, min, max). The tool warns when keys don't match only because of format (`P001` vs `p-1`).
+- **Short Answers for AI Agents:** `--agent` prints one line per problem type instead of one line per problem, so even a very messy file needs only a few lines.
+- **Messy Real-World Files:** German Excel exports, other header spellings, blank lines and very large files all work (see [section 10](#10-prepare-your-csv-file)).
 
 ## 2. Technologies Used
 
@@ -99,7 +105,7 @@ This downloads the required dependencies and builds the application.
 cargo run -- --version
 ```
 
-If the installation is successful, the program will display its version (`data-authenticator 0.3.0`).
+If the installation is successful, the program will display its version (`data-authenticator 0.4.0`).
 
 ## 5. How to Use the Tool
 
@@ -220,6 +226,52 @@ cargo run -- validate sample-data/patients.csv --json --redact
 
 Redaction replaces patient IDs with temporary labels. It does not guarantee complete anonymization.
 
+### Short answer for AI agents
+
+```
+cargo run -- validate sample-data/patients.csv --agent
+```
+
+```
+FAIL sample-data/patients.csv: 6 rows, 2 clean, 7 issues (missing 2, duplicate 1, invalid 4)
+date invalid x2: lines 4,7 | Use a real YYYY-MM-DD date; `fix` converts 2024/2/9 and 09.02.2024 safely.
+age missing x1: lines 4 | Check the original record; do not guess missing information.
+...
+patient_id duplicate x1: lines 5<2 (line<first seen) | Compare with the first occurrence and verify the identifier.
+```
+
+One line per problem type, never one line per row, and no patient IDs or names.
+
+### Join two CSV files
+
+```
+cargo run -- join sample-data/patients.csv sample-data/lab-results.csv --on patient_id --how left --out merged.csv
+```
+
+The two files may use different delimiters and header spellings (`patient_id` and `Patient ID`). Use `--how inner`, `left`, `right`, `full`, or `anti` (rows with no match). The tool also tells you what usually goes wrong without anyone noticing:
+
+```
+join left on patient_id: left 6 rows, right 7 rows -> 8 rows | matched left 4, unmatched left 2, unmatched right 3
+warning: 2 unmatched row(s) would match with --loose (keys differ only in case, spaces, dashes or leading zeros)
+warning: 1 key(s) repeat in BOTH files and produce 4 rows; check that the key is really unique on one side
+```
+
+Add `--loose` to match `P001`, `p001`, `P-001` and `P1`. Add `--dry-run` to see only this report.
+
+### Summarize a CSV file
+
+```
+cargo run -- aggregate sample-data/lab-results.csv --group-by test --agg count,avg:value,max:value
+```
+
+Available: `count`, `sum:col`, `avg:col`, `min:col`, `max:col`, `distinct:col`, `filled:col`. Decimal commas (`5,9`) are understood. Text in a number column is counted and reported, never treated as 0. You can also summarize a join directly by adding `--group-by` and `--agg` to `join`.
+
+To see what is in any CSV file (column types, empty cells, ranges) without printing private values:
+
+```
+cargo run -- profile sample-data/lab-results.csv
+```
+
 ### Check that patient IDs are hidden
 
 The file `sample-data/privacy-test.csv` contains five patients with realistic names and IDs (`P101` appears twice) and four rows with problems. Use it to see redaction work.
@@ -274,7 +326,7 @@ Patient names never appear in validation output or reports, with or without `--r
 
 ### How do I fix a problem if the IDs are hidden?
 
-Use the row number. Every problem shows the exact spreadsheet row (the header is row 1, the first patient is row 2), and hiding only changes the report, never your file.
+Use the row number. Every problem shows its line number in the file (the header is line 1, the first patient is line 2), and hiding only changes the report, never your file.
 
 1. Open the original CSV in a spreadsheet app.
 2. Go to the row number from the report, for example row 3 for `ID#1 | Missing age`. You'll see the real patient there.
@@ -303,14 +355,15 @@ Options may be placed before or after the filename.
 | Option | Commands | What it does |
 | --- | --- | --- |
 | `--all` | validate | Print every issue without the menu |
-| `--json` | validate | Compact machine-readable output |
+| `--agent` | validate | Shortest output: one line per problem type |
+| `--json` | validate | Compact machine-readable output; add `--grouped` to group issues by problem type |
 | `--redact` | validate, report | Replace patient IDs with `ID#1`, `ID#2` |
 | `--limit N` | validate | List only the first N issues; counts still cover the whole file |
-| `--delimiter D` | validate, report, import, fix | `,` `;` `tab` or `pipe`; default is auto-detect |
+| `--delimiter D` | all commands | `,` `;` `tab` or `pipe`; default is auto-detect |
 | `--unique id\|id+date` | validate, report | What counts as a duplicate; default `id` |
 | `--dry-run` | fix, clean | Preview changes without writing a file |
 
-Row numbers match spreadsheet rows: the header is row 1, the first record is row 2.
+Row numbers are line numbers in the file: the header is line 1, the first record is line 2. Blank lines are counted too, so the number always points to the right place.
 
 ### Exit codes
 
@@ -324,7 +377,7 @@ Row numbers match spreadsheet rows: the header is row 1, the first record is row
 
 ```bash
 data-authenticator context                      # rules and exit codes in about 25 lines
-cat patients.csv | data-authenticator validate - --json --redact --limit 50
+data-authenticator validate patients.csv --agent   # shortest answer
 echo $?                                         # 2 means issues were found
 ```
 
@@ -475,6 +528,15 @@ The tool expects the following five columns:
 | blood_group | Patient blood group |
 | date        | Record date         |
 
+Your file does not have to be perfect. These all work:
+
+- German/European Excel exports (semicolons, `Jürgen`-style characters, decimal commas)
+- Other header spellings: `Patient ID`, `PatientID`, `Blood Group`
+- Columns in any order, extra columns, blank lines, line breaks inside quoted cells
+- Very large files: 2 million rows (70 MB) are checked in about 3 seconds
+
+The tool also warns about rows with too many or too few fields, duplicate column names and cells that Excel could run as formulas (`=...`).
+
 Example CSV:
 
 ```
@@ -498,7 +560,8 @@ Medical-Data-Authenticator/
 │
 ├── sample-data/
 │   ├── patients.csv
-│   └── privacy-test.csv
+│   ├── privacy-test.csv
+│   └── lab-results.csv
 │
 ├── scripts/
 │   ├── token_benchmark.py
@@ -532,7 +595,7 @@ An agent that reads a raw CSV pays for every row. The table compares that with `
 | 10% | 978 | 174,318 | 46,573 (73.2%) | 2,411 (98.6%) |
 | 30% | 2,910 | 173,610 | 140,379 (19.1%) | 2,430 (98.6%) |
 
-On a very dirty file the full JSON saves much less (19% at 30% bad rows), which is why `--limit` exists. Reproduce with:
+On a very dirty file the full JSON saves much less (19% at 30% bad rows). **`--agent` fixes this:** its answer stays under 1 KB, about 99.7% smaller than the CSV, even at 30% bad rows (measured in bytes; the script below gives exact token counts). Reproduce with:
 
 ```bash
 cargo build --release
@@ -547,7 +610,7 @@ python3 scripts/token_benchmark.py
 | **Price** | $0, forever | $29 / month | €490 / project, one-time |
 | **Status** | Available now | Planned, join the waitlist | Planned, ask us |
 | **For** | Students, solo builders, agent developers and clinics | Teams that run audits every day | Clinics and labs that want hands-on setup |
-| **What you get** | Everything in v0.3.0: `validate`, `fix`, `report`, `import` and `context`; JSON output, stdin piping, ID pseudonymization and `--limit`; delimiter auto-detection; binaries for Linux, macOS and Windows; no account, licence key or row limit | Custom schema files for your own columns and rules; batch audits of a whole folder of CSV files; signed audit receipts for compliance records; email support | Installation and testing on your own workstations; rules adapted to your CSV exports; a staff walkthrough. The source stays MIT, so you keep full control |
+| **What you get** | Everything in v0.4.0: `validate`, `fix`, `report`, `import`, `context`, `join`, `aggregate` and `profile`; JSON output, stdin piping, ID pseudonymization and `--limit`; delimiter auto-detection; binaries for Linux, macOS and Windows; no account, licence key or row limit | Custom schema files for your own columns and rules; batch audits of a whole folder of CSV files; signed audit receipts for compliance records; email support | Installation and testing on your own workstations; rules adapted to your CSV exports; a staff walkthrough. The source stays MIT, so you keep full control |
 | **Get started** | [Download](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads) | [Join the waitlist](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/issues/new?title=Pro+waitlist&body=Which+Pro+feature+do+you+need+first%3F) | [Ask about onboarding](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/issues/new?title=Onboarding+request&body=Tell+us+about+your+CSV+exports.) |
 
 Pro Add-Ons and Clinic Onboarding are not available yet; their prices are target prices.

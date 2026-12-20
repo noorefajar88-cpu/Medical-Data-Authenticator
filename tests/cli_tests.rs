@@ -225,3 +225,138 @@ fn fix_accepts_a_bare_output_filename() {
 
     assert!(fixed.contains("P1,Ann,30,A+,2024-02-29"));
 }
+
+// ----- v0.4.0: extreme real-world files, join, aggregate, agent output -----
+
+fn write_temp(name: &str, bytes: &[u8]) -> String {
+    let path = temp_path(name);
+    std::fs::write(&path, bytes).expect("write temp file");
+    path.to_string_lossy().to_string()
+}
+
+#[test]
+fn german_excel_export_is_read_not_rejected() {
+    // Windows-1252 bytes (ü = 0xFC), semicolons and "Patient ID" headers.
+    let path = write_temp(
+        "excel.csv",
+        b"Patient ID;Name;Age;Blood Group;Date\r\nP1;J\xfcrgen M\xfcller;30;A+;2020-01-01\r\n",
+    );
+    let result = run(&["validate", &path, "--agent"], None);
+    let _ = std::fs::remove_file(&path);
+
+    assert_eq!(result.code, Some(0), "{}", result.stderr);
+    assert!(result.stdout.starts_with("PASS"));
+    assert!(result.stdout.contains("Windows-1252"));
+}
+
+#[test]
+fn line_numbers_are_real_file_lines() {
+    let csv = format!("{HEADER}P1,Ann,30,A+,2020-01-01\n\n\nP2,Bo,999,A+,2020-01-01\n");
+    let result = run(&["validate", "-", "--agent"], Some(&csv));
+
+    assert_eq!(result.code, Some(2));
+    assert!(result.stdout.contains("age invalid x1: lines 5 "), "{}", result.stdout);
+}
+
+#[test]
+fn empty_and_header_only_files() {
+    let empty = run(&["validate", "-"], Some(""));
+    assert_eq!(empty.code, Some(1));
+    assert!(empty.stderr.contains("empty"));
+
+    let header_only = run(&["validate", "-", "--agent"], Some(HEADER));
+    assert_eq!(header_only.code, Some(0));
+    assert!(header_only.stdout.starts_with("PASS -: 0 rows"));
+}
+
+#[test]
+fn agent_output_is_short_and_private() {
+    let result = run(&["validate", "sample-data/privacy-test.csv", "--agent"], None);
+
+    assert_eq!(result.code, Some(2));
+    assert!(result.stdout.lines().count() <= 8);
+    for private in ["P10", "Anna", "Jonas", "Lena", "Max", "Sara"] {
+        assert!(!result.stdout.contains(private), "leaked {private}");
+    }
+
+    let grouped = run(&["validate", "sample-data/patients.csv", "--json", "--grouped"], None);
+    assert!(grouped.stdout.contains("\"groups\":["));
+    assert!(!grouped.stdout.contains("P00"));
+}
+
+#[test]
+fn join_finds_keys_that_only_differ_in_format() {
+    let args = ["join", "sample-data/patients.csv", "sample-data/lab-results.csv", "--on", "patient_id"];
+
+    let exact = run(&[&args[..], &["--dry-run"]].concat(), None);
+    assert_eq!(exact.code, Some(0), "{}", exact.stderr);
+    assert!(exact.stdout.contains("-> 6 rows"));
+    assert!(exact.stdout.contains("would match with --loose"));
+    assert!(exact.stdout.contains("repeat in BOTH files"));
+
+    let loose = run(&[&args[..], &["--loose", "--dry-run"]].concat(), None);
+    assert!(loose.stdout.contains("-> 8 rows"));
+}
+
+#[test]
+fn join_writes_csv_to_stdout_and_report_to_stderr() {
+    let result = run(
+        &["join", "sample-data/patients.csv", "sample-data/lab-results.csv", "--on", "patient_id", "--how", "anti"],
+        None,
+    );
+
+    assert_eq!(result.code, Some(0));
+    assert!(result.stdout.starts_with("patient_id,name,age,blood_group,date\n"));
+    assert_eq!(result.stdout.lines().count(), 3, "P003 and P006 have no lab result");
+    assert!(result.stderr.contains("join anti"));
+}
+
+#[test]
+fn join_then_aggregate_in_one_command() {
+    let result = run(
+        &[
+            "join", "sample-data/patients.csv", "sample-data/lab-results.csv",
+            "--on", "patient_id", "--loose",
+            "--group-by", "test", "--agg", "count,avg:value",
+        ],
+        None,
+    );
+
+    assert_eq!(result.code, Some(0), "{}", result.stderr);
+    assert!(result.stdout.contains("test,count,avg_value"));
+    assert!(result.stdout.contains("HbA1c,4,6.325"));
+    assert!(result.stderr.contains("ignored 1 non-numeric"));
+}
+
+#[test]
+fn aggregate_reads_stdin_and_sorts() {
+    let csv = "ward;cost\nA;10\nB;5,5\nA;2\nC;100\n";
+    let result = run(
+        &["aggregate", "-", "--group-by", "ward", "--agg", "count,sum:cost", "--sort", "-sum_cost", "--top", "2"],
+        Some(csv),
+    );
+
+    assert_eq!(result.code, Some(0), "{}", result.stderr);
+    assert_eq!(result.stdout, "ward;count;sum_cost\nC;1;100\nA;2;12\n");
+}
+
+#[test]
+fn unknown_column_lists_the_real_ones() {
+    let result = run(&["aggregate", "sample-data/patients.csv", "--group-by", "ward"], None);
+
+    assert_eq!(result.code, Some(1));
+    assert!(result.stderr.contains("Available: patient_id, name, age, blood_group, date"));
+}
+
+#[test]
+fn profile_describes_any_csv_without_values() {
+    let result = run(&["profile", "sample-data/lab-results.csv"], None);
+
+    assert_eq!(result.code, Some(0));
+    assert!(result.stdout.contains("7 rows, 5 columns, semicolon"));
+    assert!(result.stdout.contains("value: float 85% (1 other, first line 7)"), "{}", result.stdout);
+    assert!(!result.stdout.contains("HbA1c"), "text values stay private by default");
+
+    let values = run(&["profile", "sample-data/lab-results.csv", "--values"], None);
+    assert!(values.stdout.contains("HbA1c=4"));
+}

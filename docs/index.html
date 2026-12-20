@@ -188,7 +188,7 @@
       <a class="navbar-brand d-flex align-items-center gap-2" href="#">
         <span class="brand-mark"><i class="bi bi-shield-check"></i></span>
         Medical Data Authenticator
-        <span class="badge rounded-pill text-bg-light border fw-semibold d-none d-sm-inline">v0.3.0</span>
+        <span class="badge rounded-pill text-bg-light border fw-semibold d-none d-sm-inline">v0.4.0</span>
       </a>
       <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navLinks" aria-controls="navLinks" aria-expanded="false" aria-label="Open menu">
         <span class="navbar-toggler-icon"></span>
@@ -214,7 +214,7 @@
         <div class="col-lg-6">
           <span class="pill mb-4"><i class="bi bi-gift"></i> Free &amp; open source · No account needed</span>
           <h1 class="mb-4">Find patient-data errors in seconds. <span class="hl">Without sharing a single record.</span></h1>
-          <p class="lead mb-4">Medical Data Authenticator checks healthcare spreadsheets in microseconds, hides patient IDs, and safely fixes messy formatting, so your AI agent gets a short answer and your team gets a plain-English report.</p>
+          <p class="lead mb-4">Medical Data Authenticator checks healthcare spreadsheets in seconds, even with millions of rows, hides patient IDs, and safely fixes messy formatting, so your AI agent gets a short answer and your team gets a plain-English report.</p>
           <div class="d-flex flex-wrap gap-3 mb-4">
             <a href="#downloads" class="btn btn-mda btn-lg"><i class="bi bi-download me-2"></i>Download free</a>
             <a href="#demo" class="btn btn-soft btn-lg"><i class="bi bi-play-fill me-1"></i>Watch it run</a>
@@ -239,8 +239,8 @@
         <div class="col-6 col-lg-3 reveal">
           <div class="stat-card">
             <div class="stat-icon bg-teal-soft"><i class="bi bi-lightning-charge"></i></div>
-            <div class="stat-num"><span class="count" data-to="98">98</span>%</div>
-            <div class="stat-label">fewer AI tokens<br><small>(10,000 rows, <code>--limit 50</code>)</small></div>
+            <div class="stat-num"><span class="count" data-to="99">99</span>%</div>
+            <div class="stat-label">smaller answers for AI<br><small>(10,000 rows, <code>--agent</code>)</small></div>
           </div>
         </div>
         <div class="col-6 col-lg-3 reveal">
@@ -432,6 +432,7 @@ Invalid or ambiguous clinical values were not guessed.
             </table>
           </div>
           <p class="small text-muted-2 mt-3 mb-0">Bars show the <code>--limit 50</code> output as a share of the raw CSV. Tokens are counted with a real tokenizer (OpenAI's <code>o200k_base</code>, used by GPT-4o) on both sides; other models differ slightly. Percentages are rounded down. Summary counts always cover the whole file. Reproduce with <code>pip install tiktoken</code> and <code>python3 scripts/token_benchmark.py</code>.</p>
+          <p class="mt-3 mb-0"><strong>New in v0.4.0:</strong> <code>--agent</code> gives one line per problem type instead of one per problem. Its answer stays under 1 KB, about 99.7% smaller than the CSV, even when 30% of the rows are bad (measured in bytes).</p>
         </div>
       </div>
     </section>
@@ -447,6 +448,7 @@ Invalid or ambiguous clinical values were not guessed.
           <li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tour-agent" type="button" role="tab" aria-selected="true"><i class="bi bi-robot"></i> Agent JSON &amp; redaction</button></li>
           <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tour-context" type="button" role="tab" aria-selected="false"><i class="bi bi-compass"></i> Agent self-discovery</button></li>
           <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tour-repair" type="button" role="tab" aria-selected="false"><i class="bi bi-magic"></i> Safe formatting repair</button></li>
+          <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tour-join" type="button" role="tab" aria-selected="false"><i class="bi bi-intersect"></i> Join &amp; aggregate</button></li>
         </ul>
         <div class="tab-content reveal">
           <div class="tab-pane fade show active" id="tour-agent" role="tabpanel">
@@ -479,6 +481,17 @@ Invalid or ambiguous clinical values were not guessed.
                 <div class="col-md-4 feature"><div class="icon-lg bg-teal-soft"><i class="bi bi-scissors"></i></div><div><h4>Trims stray spaces</h4><p>Removes accidental spaces around IDs, names and clinical fields.</p></div></div>
                 <div class="col-md-4 feature"><div class="icon-lg bg-sun-soft"><i class="bi bi-calendar-check"></i></div><div><h4>Standard blood groups &amp; dates</h4><p>Turns "o+" into "O+" and 2024/03/05 into 2024-03-05.</p></div></div>
                 <div class="col-md-4 feature"><div class="icon-lg bg-coral-soft"><i class="bi bi-hand-thumbs-up"></i></div><div><h4>Never guesses</h4><p>Missing ages, names or IDs are flagged for a person to check, never invented.</p></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="tab-pane fade" id="tour-join" role="tabpanel">
+            <div class="tour-panel">
+              <h3 class="mb-2">Combine and summarize any two CSV files</h3>
+              <p class="text-muted-2 mb-4"><code>join</code> matches rows on a shared column; <code>aggregate</code> counts, sums and averages them. Works on any CSV, not only patient files.</p>
+              <div class="row g-4">
+                <div class="col-md-4 feature"><div class="icon-lg bg-blue-soft"><i class="bi bi-link-45deg"></i></div><div><h4>Explains the result</h4><p>Says how many rows matched, and warns when keys differ only in format (<code>P001</code> vs <code>p-1</code>) or repeat in both files.</p></div></div>
+                <div class="col-md-4 feature"><div class="icon-lg bg-teal-soft"><i class="bi bi-calculator"></i></div><div><h4>Honest totals</h4><p>Understands decimal commas. Text in a number column is reported, never counted as 0.</p></div></div>
+                <div class="col-md-4 feature"><div class="icon-lg bg-sun-soft"><i class="bi bi-file-earmark-spreadsheet"></i></div><div><h4>Real-world files</h4><p>German Excel exports, different delimiters and header spellings, and millions of rows.</p></div></div>
               </div>
             </div>
           </div>
@@ -639,7 +652,7 @@ Invalid or ambiguous clinical values were not guessed.
               <div class="price my-3">$0 <small>/ forever</small></div>
               <p>For students, solo builders, agent developers and clinics that can run a binary.</p>
               <ul class="check-list">
-                <li><i class="bi bi-check-circle-fill text-success"></i><span>validate, fix, report, import and context</span></li>
+                <li><i class="bi bi-check-circle-fill text-success"></i><span>validate, fix, report, join, aggregate and profile</span></li>
                 <li><i class="bi bi-check-circle-fill text-success"></i><span>JSON output, pipes, ID pseudonymization, <code>--limit</code></span></li>
                 <li><i class="bi bi-check-circle-fill text-success"></i><span>Linux, macOS and Windows binaries</span></li>
                 <li><i class="bi bi-check-circle-fill text-success"></i><span>Community support on GitHub</span></li>
@@ -713,7 +726,11 @@ Invalid or ambiguous clinical values were not guessed.
               </div>
               <div class="accordion-item">
                 <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#q6">How do I fix a problem if the IDs are hidden?</button></h3>
-                <div id="q6" class="accordion-collapse collapse" data-bs-parent="#faqList"><div class="accordion-body">Use the row number. Every problem shows the exact spreadsheet row (the header is row 1), so open your original file, go to that row and you'll see the real patient. Hiding only changes the report, never your file. On your own computer you can also run the check without <code>--redact</code> to see the real IDs. The usual workflow: the AI agent gets the hidden version, and a staff member fixes the rows. Spaces, blood-group spelling and date formats are fixed automatically with <code>fix</code>; missing or impossible values are never guessed and need a person to check the source record.</div></div>
+                <div id="q6" class="accordion-collapse collapse" data-bs-parent="#faqList"><div class="accordion-body">Use the row number. Every problem shows its line number in the file (the header is line 1), so open your original file, go to that line and you'll see the real patient. Hiding only changes the report, never your file. On your own computer you can also run the check without <code>--redact</code> to see the real IDs. The usual workflow: the AI agent gets the hidden version, and a staff member fixes the rows. Spaces, blood-group spelling and date formats are fixed automatically with <code>fix</code>; missing or impossible values are never guessed and need a person to check the source record.</div></div>
+              </div>
+              <div class="accordion-item">
+                <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#q7">How is this different from other CSV tools?</button></h3>
+                <div id="q7" class="accordion-collapse collapse" data-bs-parent="#faqList"><div class="accordion-body">Tools like qsv, csvkit, Miller or DuckDB are faster and can do much more. This tool does a smaller set of things and explains the result: after a join it tells you how many rows did not match, whether they would match if case or leading zeros were ignored, and when a key repeats in both files. Its answers are short enough for an AI agent and never print patient IDs. It also checks patient files against clear rules.</div></div>
               </div>
               <div class="accordion-item">
                 <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#q4">Is it really free?</button></h3>
@@ -747,7 +764,7 @@ Invalid or ambiguous clinical values were not guessed.
   <footer>
     <div class="container">
       <div class="d-flex flex-column flex-md-row justify-content-between gap-3 border-top pt-4">
-        <div><strong class="text-dark">Medical Data Authenticator v0.3.0</strong> · MIT License</div>
+        <div><strong class="text-dark">Medical Data Authenticator v0.4.0</strong> · MIT License</div>
         <div class="d-flex flex-wrap gap-4">
           <a href="https://github.com/noorefajar88-cpu/Medical-Data-Authenticator" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest" target="_blank" rel="noopener">Releases</a>

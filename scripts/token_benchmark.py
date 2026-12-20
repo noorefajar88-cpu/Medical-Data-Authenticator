@@ -14,6 +14,7 @@ percentage saved stays close because both sides are counted the same way.
 
 Setup:  pip install tiktoken
 Usage:  python3 scripts/token_benchmark.py [path/to/data-authenticator] [rows]
+        python3 scripts/token_benchmark.py --bytes   (offline, sizes in bytes)
 """
 import json
 import math
@@ -58,45 +59,69 @@ def make_csv(rate: float, seed: int = 42) -> str:
     return "\n".join(lines) + "\n"
 
 
-try:
-    import tiktoken
-except ImportError:
-    sys.exit("This benchmark needs a real tokenizer. Install it with:  pip install tiktoken")
+COUNT_BYTES = "--bytes" in sys.argv
+if COUNT_BYTES:
+    sys.argv.remove("--bytes")
+    BINARY = sys.argv[1] if len(sys.argv) > 1 else "target/release/data-authenticator"
+    ROWS = int(sys.argv[2]) if len(sys.argv) > 2 else 10_000
+    ENCODING = "UTF-8 bytes"
 
-ENCODING = "o200k_base"
-_enc = tiktoken.get_encoding(ENCODING)
+    def tokens(text: str) -> int:
+        return len(text.encode("utf-8"))
+else:
+    try:
+        import tiktoken
+    except ImportError:
+        sys.exit("This benchmark needs a real tokenizer. Install it with:  pip install tiktoken\n"
+                 "(or run with --bytes to compare output sizes in bytes, offline)")
+
+    ENCODING = "o200k_base"
+    _enc = tiktoken.get_encoding(ENCODING)
+
+    def tokens(text: str) -> int:
+        return len(_enc.encode(text))
 
 
-def tokens(text: str) -> int:
-    return len(_enc.encode(text))
+def run(data: str, *flags: str) -> str:
+    proc = subprocess.run([BINARY, "validate", "-", *flags], input=data, capture_output=True, text=True)
+    assert proc.returncode in (0, 2), proc.stderr
+    return proc.stdout
 
 
-print(f"Rows per file: {ROWS:,}  |  tokens counted with tiktoken {ENCODING} (GPT-4o tokenizer)\n")
-print(f"{'bad rows':>9} | {'issues':>7} | {'raw CSV tokens':>15} | {'JSON, all issues':>17} | {'saved':>7} | {'JSON --limit 50':>16} | {'saved':>7} | {'time':>6}")
+def saved(part: int, whole: int) -> float:
+    # Round down so the saving is never overstated (e.g. 99.95% shows as 99.9%).
+    return math.floor(1000 * (1 - part / whole)) / 10
+
+
+unit = "bytes" if COUNT_BYTES else "tokens"
+print(f"Rows per file: {ROWS:,}  |  {unit} counted with {ENCODING}\n")
+print(f"{'bad rows':>9} | {'issues':>7} | {'raw CSV':>9} | {'--json':>9} | {'--json --limit 50':>17} | {'--json --grouped':>16} | {'--agent':>13} | {'time':>6}")
 print("-" * 104)
 
 results = []
 for rate in RATES:
     data = make_csv(rate)
     start = time.perf_counter()
-    proc = subprocess.run(
-        [BINARY, "validate", "-", "--json", "--redact"],
-        input=data, capture_output=True, text=True,
-    )
+    full = run(data, "--json", "--redact")
     seconds = time.perf_counter() - start
-    assert proc.returncode in (0, 2), proc.stderr
-    summary = json.loads(proc.stdout)["summary"]
-    limited = subprocess.run(
-        [BINARY, "validate", "-", "--json", "--redact", "--limit", "50"],
-        input=data, capture_output=True, text=True,
-    )
-    raw, out, out50 = tokens(data), tokens(proc.stdout), tokens(limited.stdout)
-    # Round down so the saving is never overstated (e.g. 99.95% shows as 99.9%).
-    saved, saved50 = (math.floor(1000 * (1 - x / raw)) / 10 for x in (out, out50))
-    results.append({"bad_row_rate": rate, "issues": summary["total_issues"],
-                    "raw_tokens": raw, "json_tokens": out, "saved_percent": round(saved, 1),
-                    "json_limit50_tokens": out50, "saved_limit50_percent": round(saved50, 1)})
-    print(f"{rate:>9.0%} | {summary['total_issues']:>7,} | {raw:>15,} | {out:>17,} | {saved:>6.1f}% | {out50:>16,} | {saved50:>6.1f}% | {seconds * 1000:>4.0f}ms")
+    summary = json.loads(full)["summary"]
+    limited = run(data, "--json", "--redact", "--limit", "50")
+    grouped = run(data, "--json", "--grouped")
+    agent = run(data, "--agent")
 
-with open("scripts/benchmark_results.json", "w") as handle:
-    json.dump({"rows": ROWS, "method": f"tokens counted with tiktoken {ENCODING} (GPT-4o tokenizer)", "results": results}, handle, indent=2)
+    raw = tokens(data)
+    counts = {name: tokens(text) for name, text in
+              [("json", full), ("json_limit50", limited), ("json_grouped", grouped), ("agent", agent)]}
+    row = {"bad_row_rate": rate, "issues": summary["total_issues"], f"raw_{unit}": raw}
+    for name, count in counts.items():
+        row[f"{name}_{unit}"] = count
+        row[f"{name}_saved_percent"] = saved(count, raw)
+    results.append(row)
+
+    cell = lambda name: f"{counts[name]:,} ({saved(counts[name], raw):.1f}%)"
+    print(f"{rate:>9.0%} | {summary['total_issues']:>7,} | {raw:>9,} | {counts['json']:>9,} | {cell('json_limit50'):>17} | {cell('json_grouped'):>16} | {cell('agent'):>13} | {seconds * 1000:>4.0f}ms")
+
+if not COUNT_BYTES:
+    with open("scripts/benchmark_results.json", "w") as handle:
+        json.dump({"rows": ROWS, "method": f"tokens counted with tiktoken {ENCODING} (GPT-4o tokenizer)",
+                   "results": results}, handle, indent=2)
