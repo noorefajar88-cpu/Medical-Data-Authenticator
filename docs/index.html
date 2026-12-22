@@ -116,6 +116,7 @@
     .table-mda td { vertical-align: middle; padding: 1rem .75rem; }
 
     /* Tour */
+    .any-csv-code { background: var(--mda-navy); color: #e6edf5; border-radius: 12px; padding: 1rem; font-size: .75rem; overflow-x: auto; margin: 0; }
     .tour-pills .nav-link { border-radius: 999px; font-weight: 700; color: var(--mda-muted); background: #fff; border: 2px solid #e6edf5; padding: .8rem 1.4rem; display: flex; align-items: center; gap: .55rem; }
     .tour-pills .nav-link i { font-size: 1.3rem; }
     .tour-pills .nav-link.active { background: var(--mda-navy); border-color: var(--mda-navy); color: #fff; }
@@ -188,7 +189,7 @@
       <a class="navbar-brand d-flex align-items-center gap-2" href="#">
         <span class="brand-mark"><i class="bi bi-shield-check"></i></span>
         Medical Data Authenticator
-        <span class="badge rounded-pill text-bg-light border fw-semibold d-none d-sm-inline">v0.3.1</span>
+        <span class="badge rounded-pill text-bg-light border fw-semibold d-none d-sm-inline">v0.4.0</span>
       </a>
       <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navLinks" aria-controls="navLinks" aria-expanded="false" aria-label="Open menu">
         <span class="navbar-toggler-icon"></span>
@@ -409,6 +410,84 @@ Invalid or ambiguous clinical values were not guessed.
       </div>
     </section>
 
+    <!-- Any CSV: profile, join, stats -->
+    <section id="any-csv">
+      <div class="container">
+        <div class="text-center mb-5 reveal">
+          <h2 class="section-title">Works with any CSV, not just patient files</h2>
+          <p class="section-lead">Describe, combine and summarize files. Your AI agent gets the answer, not the rows.</p>
+        </div>
+        <div class="row g-4">
+          <div class="col-12 reveal">
+            <div class="row g-3 align-items-center p-3 bg-white border rounded-4 mx-0">
+              <div class="col-lg-4">
+              <h3 class="h5 fw-bold"><i class="bi bi-search"></i> Know a file without opening it</h3>
+              <p><strong>profile</strong> shows column types, gaps and ranges. Text values such as names are never shown.</p>
+              </div>
+              <div class="col-lg-8"><pre class="any-csv-code">$ data-authenticator profile visits.csv
+
+visits.csv: 6 records, 5 columns, comma-separated
+
+Column     | Type   | Missing | Distinct | Misfits | Min        | Max
+-----------+--------+---------+----------+---------+------------+-----------
+visit_id   | text   | 0       | 6        | 0       | -          | -
+patient_id | text   | 0       | 5        | 0       | -          | -
+visit_date | date   | 0       | 6        | 0       | 2026-10-12 | 2026-11-09
+department | text   | 0       | 2        | 0       | -          | -
+cost       | number | 1       | 5        | 0       | 60         | 120.5
+
+Unique in every row (good join keys): visit_id, visit_date</pre></div>
+            </div>
+          </div>
+          <div class="col-12 reveal">
+            <div class="row g-3 align-items-center p-3 bg-white border rounded-4 mx-0">
+              <div class="col-lg-4">
+              <h3 class="h5 fw-bold"><i class="bi bi-link-45deg"></i> Join two files safely</h3>
+              <p><strong>join</strong> matches files on a shared key and warns before duplicates distort your totals.</p>
+              </div>
+              <div class="col-lg-8"><pre class="any-csv-code">$ data-authenticator join patients.csv visits.csv --on patient_id --ignore-case
+
+DATA AUTHENTICATOR - JOIN REPORT
+
+                  | Left file | Right file
+------------------+-----------+-----------
+Records           | 6         | 6
+Matched           | 5         | 5
+Without a partner | 1         | 1
+Missing keys      | 0         | 0
+Duplicate keys    | 1         | 1
+
+Left rows without a partner: 4
+Right rows without a partner: 6
+WARNING: Keys are repeated in both files, so 1
+  left and 1 right record(s) appear again in the
+  result. Sums may count them twice.
+Check only: the join would give 6 records. Add
+  -o FILE to save it.</pre></div>
+            </div>
+          </div>
+          <div class="col-12 reveal">
+            <div class="row g-3 align-items-center p-3 bg-white border rounded-4 mx-0">
+              <div class="col-lg-4">
+              <h3 class="h5 fw-bold"><i class="bi bi-bar-chart"></i> Get totals in one step</h3>
+              <p><strong>stats</strong> counts, adds up and averages per group, and tells you which values it left out.</p>
+              </div>
+              <div class="col-lg-8"><pre class="any-csv-code">$ data-authenticator stats visits.csv --group-by department --sum cost --avg cost
+
+visits.csv: 6 records
+
+department | count | sum_cost | avg_cost
+-----------+-------+----------+-----------
+Cardiology | 3     | 325.75   | 108.583333
+Radiology  | 3     | 140      | 70
+
+Left out in &#x27;cost&#x27;: 1 missing, 0 not usable</pre></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Benchmark -->
     <section id="benchmark">
       <div class="container">
@@ -463,7 +542,7 @@ Invalid or ambiguous clinical values were not guessed.
           <div class="tab-pane fade" id="tour-context" role="tabpanel">
             <div class="tour-panel">
               <h3 class="mb-2">The agent learns the rules in one command</h3>
-              <p class="text-muted-2 mb-4"><code>data-authenticator context</code> explains every rule, column and exit code in about 25 lines.</p>
+              <p class="text-muted-2 mb-4"><code>data-authenticator context</code> explains every rule, column and exit code in about 45 lines.</p>
               <div class="row g-4">
                 <div class="col-md-4 feature"><div class="icon-lg bg-teal-soft"><i class="bi bi-layout-three-columns"></i></div><div><h4>5 required columns</h4><p>patient_id, name, age, blood_group and date are checked before any row is read.</p></div></div>
                 <div class="col-md-4 feature"><div class="icon-lg bg-coral-soft"><i class="bi bi-rulers"></i></div><div><h4>Strict clinical rules</h4><p>IDs of 1–32 characters, ages 0–130, ABO/Rh blood groups and real, leap-year-aware dates.</p></div></div>
@@ -639,7 +718,7 @@ Invalid or ambiguous clinical values were not guessed.
               <div class="price my-3">$0 <small>/ forever</small></div>
               <p>For students, solo builders, agent developers and clinics that can run a binary.</p>
               <ul class="check-list">
-                <li><i class="bi bi-check-circle-fill text-success"></i><span>validate, fix, report, import and context</span></li>
+                <li><i class="bi bi-check-circle-fill text-success"></i><span>validate, fix, report, import, profile, join, stats and context</span></li>
                 <li><i class="bi bi-check-circle-fill text-success"></i><span>JSON output, pipes, ID pseudonymization, <code>--limit</code></span></li>
                 <li><i class="bi bi-check-circle-fill text-success"></i><span>Linux, macOS and Windows binaries</span></li>
                 <li><i class="bi bi-check-circle-fill text-success"></i><span>Community support on GitHub</span></li>
@@ -747,7 +826,7 @@ Invalid or ambiguous clinical values were not guessed.
   <footer>
     <div class="container">
       <div class="d-flex flex-column flex-md-row justify-content-between gap-3 border-top pt-4">
-        <div><strong class="text-dark">Medical Data Authenticator v0.3.1</strong> · MIT License</div>
+        <div><strong class="text-dark">Medical Data Authenticator v0.4.0</strong> · MIT License</div>
         <div class="d-flex flex-wrap gap-4">
           <a href="https://github.com/noorefajar88-cpu/Medical-Data-Authenticator" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest" target="_blank" rel="noopener">Releases</a>

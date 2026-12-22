@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0
+
+### Added
+- `profile`: describes any CSV file in a few lines, without showing text values.
+- `join`: combines two CSV files on a shared key and reports unmatched, missing and duplicate keys. Warns when values could be counted twice.
+- `stats`: count, sum, average, minimum and maximum per group, with `--hide` for private group values.
+- Errors are JSON when `--json` is used.
+- Excel's `sep=;` line is understood.
+- `sample-data/visits.csv` and 16 tests for the new commands.
+
+### Changed
+- `validate` reports one issue for an empty row (`,,,,`) or a row with too many values, instead of one for every cell.
+
+### Fixed
+- `fix` stopped at a row with too many values and left an incomplete output file.
+
 ## 0.3.1
 
 ### Fixed
