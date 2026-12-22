@@ -2,7 +2,9 @@
 
 # Medical Data Authenticator
 
-**Check patient files, and join or summarize any CSV, without sharing a single record.**
+### One duplicate row. A €120.50 visit counted twice. No warning.
+
+This tool warns you. It checks patient files, joins and summarizes any CSV,<br>and never sends a single record anywhere.
 
 [![Build](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/actions/workflows/main.yml)
 [![Release](https://img.shields.io/github/v/release/noorefajar88-cpu/Medical-Data-Authenticator?color=0f9d84)](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest)
@@ -11,30 +13,24 @@
 
 [Website](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/) · [Downloads](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads) · [Changelog](CHANGELOG.md)
 
-<img src="docs/img/hero.svg" alt="A messy patient spreadsheet is checked and turned into a clean report" width="480">
+<img src="docs/img/demo.gif" alt="The join command warns that keys are repeated in both files, then stats shows totals per department" width="820">
 
 </div>
 
-A free command-line tool that runs offline on your computer. People get plain-English reports, and AI agents get a short answer instead of reading every row.
+## Why use it?
+
+| Without it | With it |
+| --- | --- |
+| A duplicate row quietly changes your totals | `join` warns you before you add anything up |
+| Your AI agent reads every row and burns tokens | It gets one short answer |
+| Real names and IDs end up in an AI chat | `profile` never shows names; `--redact` hides patient IDs |
+| A cleaning script overwrites your only copy | Your original file is never changed |
+
+**Free, offline and one single file.** Nothing to install, no account.
+
+**[Download it](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)** or [try it in one minute](#quick-start).
 
 **Contents:** [Quick start](#quick-start) · [Any CSV](#work-with-any-csv-file-profile-join-and-stats) · [Patient files](#check-patient-files-validate-fix-and-report) · [AI agents](#use-it-with-ai-agents) · [Options](#options) · [Difficult files](#difficult-real-world-files) · [Pricing](#pricing) · [Privacy](#privacy-and-limits)
-
-## Commands
-
-| Command | What it does | Works with |
-| --- | --- | --- |
-| `profile` | Shows column types, gaps and ranges | Any CSV |
-| `join` | Combines two files on a shared key and warns about duplicates | Any CSV |
-| `stats` | Count, sum, average, min and max per group | Any CSV |
-| `import` | Counts the records | Any CSV |
-| `validate` | Finds missing, invalid and duplicate values | Patient files |
-| `fix` (or `clean`) | Writes a clean copy | Patient files |
-| `report` | Saves the result as a text file | Patient files |
-| `context` | Explains the tool to an AI agent | – |
-
-## Why I built this
-
-AI agents that read a whole spreadsheet waste tokens, and patient files are private. This tool gives the agent only what it needs: a short answer, exact row numbers and an exit code. It was built for **The Agentic OS** challenge.
 
 ## Quick start
 
@@ -63,6 +59,19 @@ chmod +x data-authenticator
 On Windows, use the [download button](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads) and write `.\windows-x86_64.exe` instead of `./data-authenticator`. Checksums are in `SHA256SUMS` on the [release page](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest).
 
 **Build it yourself:** install [Rust](https://rustup.rs/), then write `cargo run -q --` instead of `./data-authenticator`.
+
+## Commands
+
+| Command | What it does | Works with |
+| --- | --- | --- |
+| `profile` | Shows column types, gaps and ranges | Any CSV |
+| `join` | Combines two files on a shared key and warns about duplicates | Any CSV |
+| `stats` | Count, sum, average, min and max per group | Any CSV |
+| `import` | Counts the records | Any CSV |
+| `validate` | Finds missing, invalid and duplicate values | Patient files |
+| `fix` (or `clean`) | Writes a clean copy | Patient files |
+| `report` | Saves the result as a text file | Patient files |
+| `context` | Explains the tool to an AI agent | – |
 
 ## Work with any CSV file: `profile`, `join` and `stats`
 
@@ -245,6 +254,8 @@ The planned offers are not on sale yet, and their prices are targets. [Details o
 
 > [!IMPORTANT]
 > This is a student prototype, not certified medical software. Use only fictional or properly authorized data.
+
+Built with Rust for **The Agentic OS** challenge.
 
 ## License
 
