@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use data_authenticator::{
     analyze_csv_with, analyze_reader_with, calculate_stats, check_join, count_records_with,
-    delimiter_name, ensure_different_files, error_to_json, fix_csv_with, fix_hint, join_to_json,
-    key_candidates, parse_delimiter, profile_table, profile_to_json, redact_report,
+    delimiter_name, ensure_different_files, error_to_json, fix_csv_with, fix_hint, fix_to_json,
+    join_to_json, key_candidates, parse_delimiter, profile_table, profile_to_json, redact_report,
     report_to_json_with, stats_to_json, write_join, write_report, write_stats, Calculation, Issue,
     IssueKind, JoinOptions, Options, StatsOptions, Table, UniqueKey, ValidationReport, VERSION,
 };
@@ -26,11 +26,12 @@ COMMANDS:
       Prints an interactive menu only when run in a terminal; in pipes,
       scripts and agents it prints every issue and never waits for input.
 
-  fix <input.csv | -> [output.csv] [--dry-run] [--force]
-      Safely normalize formatting and save a separate CSV copy.
+  fix <input.csv | -> [output.csv] [--dry-run] [--force] [--json]
+      Clean the formatting of any CSV and save a separate copy: trims spaces
+      and normalizes the columns blood_group and date if they exist.
       An existing output file is only replaced with --force.
 
-  clean <input.csv | -> [output.csv] [--dry-run] [--force]
+  clean <input.csv | -> [output.csv] [--dry-run] [--force] [--json]
       Alias for fix.
 
   import <file.csv | ->
@@ -63,12 +64,12 @@ COMMANDS:
 OPTIONS:
   --delimiter <,|;|tab|pipe>   Field delimiter (default: detected from header)
   --has-header                 The first line is a header, although it looks
-                               like data (profile, join and stats)
+                               like data (fix, profile, join and stats)
   --json                       Machine-readable output, also for errors
   --unique <id|id+date>        What counts as a duplicate (default: id)
                                (validate and report only)
 
-VALIDATION (validate, fix and report only):
+VALIDATION (validate and report only):
   Required columns:
     patient_id,name,age,blood_group,date
 
@@ -106,12 +107,12 @@ fn print_context() {
     println!(
         r#"TOOL: data-authenticator v{version}
 PURPOSE: Check, join and summarize CSV files without reading them into the context.
-ANY_CSV: profile, join, stats, import
-PATIENT_CSV_ONLY: validate, fix, report
+ANY_CSV: fix, profile, join, stats, import
+PATIENT_CSV_ONLY: validate, report
 REQUIRED_COLUMNS: patient_id,name,age,blood_group,date
 COMMANDS:
   validate <file.csv | -> [--all] [--json] [--redact] [--limit N] [--delimiter D] [--unique id|id+date]
-  fix <input.csv | -> [output.csv] [--dry-run] [--force] [--delimiter D]
+  fix <input.csv | -> [output.csv] [--dry-run] [--force] [--json] [--delimiter D]
   import <file.csv | -> [--delimiter D]
   report <file.csv | -> [output.txt] [--redact] [--delimiter D] [--unique id|id+date]
   profile <file.csv | -> [--json] [--redact] [--decimal-comma]
@@ -493,7 +494,7 @@ fn run_validate(args: &[String]) -> Result<u8, String> {
 fn run_fix(args: &[String]) -> Result<(), String> {
     let parsed = parse_args(
         &args[2..],
-        &["--dry-run", "--force"],
+        &["--dry-run", "--force", "--json", "--has-header"],
         &["--delimiter"],
         "fix",
     )?;
@@ -510,6 +511,11 @@ fn run_fix(args: &[String]) -> Result<(), String> {
     options.force = parsed.has("--force");
 
     let report = fix_csv_with(input, output, dry_run, &options)?;
+
+    if parsed.has("--json") {
+        println!("{}", fix_to_json(&report));
+        return Ok(());
+    }
 
     println!("\nDATA AUTHENTICATOR - FIX REPORT");
     println!("--------------------------------");
