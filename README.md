@@ -99,7 +99,7 @@ This downloads the required dependencies and builds the application.
 cargo run -- --version
 ```
 
-If the installation is successful, the program will display its version (`data-authenticator 0.3.0`).
+If the installation is successful, the program will display its version (`data-authenticator 0.3.1`).
 
 ## 5. How to Use the Tool
 
@@ -192,7 +192,7 @@ Supported cleaning operations include:
 - Standardizing blood group formatting.
 - Converting supported date formats.
 
-The original CSV file is not overwritten.
+The original CSV file is not overwritten. If the output file already exists, the command stops; add `--force` to replace it. A report can replace an older report, but never a CSV file.
 
 ### Preview cleaning changes
 
@@ -289,7 +289,8 @@ What is fixed automatically, and what isn't:
 | --- | --- |
 | Extra spaces, e.g. `" P101 "` | Yes, trimmed |
 | Blood group written `o+` | Yes, becomes `O+` |
-| Date written `2026/10/16` | Yes, becomes `2026-10-16` |
+| Date written `2026/10/16` or `16.10.2026` | Yes, becomes `2026-10-16` |
+| Date with a two-digit year, e.g. `16.10.26` | No, the century would be a guess |
 | Missing age, name or date | No, check the source record |
 | Duplicate patient ID | No, decide which record is correct |
 | Impossible value, e.g. age `200` | No, check the source record |
@@ -309,8 +310,22 @@ Options may be placed before or after the filename.
 | `--delimiter D` | validate, report, import, fix | `,` `;` `tab` or `pipe`; default is auto-detect |
 | `--unique id\|id+date` | validate, report | What counts as a duplicate; default `id` |
 | `--dry-run` | fix, clean | Preview changes without writing a file |
+| `--force` | fix, clean | Replace an output file that already exists |
 
-Row numbers match spreadsheet rows: the header is row 1, the first record is row 2.
+Row numbers match spreadsheet rows: the header is row 1, the first record is row 2. Blank lines are counted, and a line break inside a quoted cell stays in the same row.
+
+### Difficult real-world files
+
+These cases are covered by automated tests in `tests/extreme_tests.rs`:
+
+| Situation | What the tool does |
+| --- | --- |
+| German Excel export (semicolons, Windows-1252 umlauts, `16.10.2026`) | Reads it; `fix` writes UTF-8 and ISO dates |
+| Excel "Unicode text" (UTF-16, tabs) | Reads it |
+| File that mixes text encodings | Stops with an error instead of damaging names |
+| Blank lines, line breaks and quotes inside cells | Row numbers still match the spreadsheet |
+| 200,000 rows | Exact counts; the `--limit 1` answer stays under 1,000 characters |
+| Output name is the original or another CSV | Refuses, the file stays unchanged |
 
 ### Exit codes
 
@@ -509,7 +524,8 @@ Medical-Data-Authenticator/
 │   └── lib.rs
 │
 ├── tests/
-│   └── cli_tests.rs
+│   ├── cli_tests.rs
+│   └── extreme_tests.rs
 │
 ├── .gitignore
 ├── Cargo.toml
@@ -547,7 +563,7 @@ python3 scripts/token_benchmark.py
 | **Price** | $0, forever | $29 / month | €490 / project, one-time |
 | **Status** | Available now | Planned, join the waitlist | Planned, ask us |
 | **For** | Students, solo builders, agent developers and clinics | Teams that run audits every day | Clinics and labs that want hands-on setup |
-| **What you get** | Everything in v0.3.0: `validate`, `fix`, `report`, `import` and `context`; JSON output, stdin piping, ID pseudonymization and `--limit`; delimiter auto-detection; binaries for Linux, macOS and Windows; no account, licence key or row limit | Custom schema files for your own columns and rules; batch audits of a whole folder of CSV files; signed audit receipts for compliance records; email support | Installation and testing on your own workstations; rules adapted to your CSV exports; a staff walkthrough. The source stays MIT, so you keep full control |
+| **What you get** | Everything in v0.3.1: `validate`, `fix`, `report`, `import` and `context`; JSON output, stdin piping, ID pseudonymization and `--limit`; delimiter auto-detection; binaries for Linux, macOS and Windows; no account, licence key or row limit | Custom schema files for your own columns and rules; batch audits of a whole folder of CSV files; signed audit receipts for compliance records; email support | Installation and testing on your own workstations; rules adapted to your CSV exports; a staff walkthrough. The source stays MIT, so you keep full control |
 | **Get started** | [Download](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads) | [Join the waitlist](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/issues/new?title=Pro+waitlist&body=Which+Pro+feature+do+you+need+first%3F) | [Ask about onboarding](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/issues/new?title=Onboarding+request&body=Tell+us+about+your+CSV+exports.) |
 
 Pro Add-Ons and Clinic Onboarding are not available yet; their prices are target prices.

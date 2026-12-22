@@ -4,8 +4,8 @@ use std::process;
 use std::time::Instant;
 
 use data_authenticator::{
-    analyze_csv_with, analyze_reader_with, count_records, fix_csv_with,
-    fix_hint, parse_delimiter, redact_report, report_to_json_with, write_report,
+    analyze_csv_with, analyze_reader_with, count_records_with,
+    ensure_different_files, fix_csv_with, fix_hint, parse_delimiter, redact_report, report_to_json_with, write_report,
     Issue, IssueKind, Options, UniqueKey, ValidationReport, VERSION,
 };
 
@@ -24,10 +24,11 @@ COMMANDS:
       Prints an interactive menu only when run in a terminal; in pipes,
       scripts and agents it prints every issue and never waits for input.
 
-  fix <input.csv> [output.csv] [--dry-run]
+  fix <input.csv> [output.csv] [--dry-run] [--force]
       Safely normalize formatting and save a separate CSV copy.
+      An existing output file is only replaced with --force.
 
-  clean <input.csv> [output.csv] [--dry-run]
+  clean <input.csv> [output.csv] [--dry-run] [--force]
       Alias for fix.
 
   import <file.csv>
@@ -83,8 +84,8 @@ PURPOSE: Local-first CSV quality gatekeeper for AI agents.
 REQUIRED_COLUMNS: patient_id,name,age,blood_group,date
 COMMANDS:
   validate <file.csv | -> [--all] [--json] [--redact] [--limit N] [--delimiter D] [--unique id|id+date]
-  fix <input.csv> [output.csv] [--dry-run] [--delimiter D]
-  import <file.csv>
+  fix <input.csv> [output.csv] [--dry-run] [--force] [--delimiter D]
+  import <file.csv> [--delimiter D]
   report <file.csv> [output.txt] [--redact] [--delimiter D] [--unique id|id+date]
   context
 RULES:
@@ -341,8 +342,12 @@ fn interactive_menu(report: &ValidationReport) -> Result<(), String> {
                 print_issues(&issues);
             }
             "5" => {
-                write_report(report, "data_quality_report.txt")?;
-                println!("Report saved to data_quality_report.txt");
+                match write_report(report, "data_quality_report.txt") {
+                    Ok(()) => {
+                        println!("Report saved to data_quality_report.txt")
+                    }
+                    Err(error) => println!("Error: {error}"),
+                }
             }
             _ => {
                 println!("Invalid choice. Please enter a number from 0 to 5.\n");
@@ -445,7 +450,7 @@ fn run_validate(args: &[String]) -> Result<u8, String> {
 fn run_fix(args: &[String]) -> Result<(), String> {
     let parsed = parse_args(
         &args[2..],
-        &["--dry-run"],
+        &["--dry-run", "--force"],
         &["--delimiter"],
         "fix",
     )?;
@@ -458,7 +463,8 @@ fn run_fix(args: &[String]) -> Result<(), String> {
     };
 
     let dry_run = parsed.has("--dry-run");
-    let options = options_from(&parsed)?;
+    let mut options = options_from(&parsed)?;
+    options.force = parsed.has("--force");
 
     let report = fix_csv_with(input, output, dry_run, &options)?;
 
@@ -474,6 +480,10 @@ fn run_fix(args: &[String]) -> Result<(), String> {
     );
     println!("Dates normalized:            {}", report.normalized_dates);
     println!("Total formatting changes:    {}", report.total_changes);
+
+    if let Some(encoding) = report.converted_from {
+        println!("Text encoding:               {encoding} -> UTF-8");
+    }
 
     if dry_run {
         println!("\nDRY RUN: No output file was created.");
@@ -499,7 +509,7 @@ fn run_import(args: &[String]) -> Result<(), String> {
         }
     };
 
-    let total = count_records(path)?;
+    let total = count_records_with(path, &options_from(&parsed)?)?;
 
     println!("DATA AUTHENTICATOR");
     println!("Importing: {path}");
@@ -528,6 +538,8 @@ fn run_report(args: &[String]) -> Result<(), String> {
             );
         }
     };
+
+    ensure_different_files(input, output)?;
 
     let options = options_from(&parsed)?;
     let report = analyze_csv_with(input, &options)?;
