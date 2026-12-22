@@ -1,4 +1,4 @@
-{"version": 2, "width": 130, "height": 36, "title": "Medical Data Authenticator v0.4.1", "env": {"SHELL": "/bin/bash", "TERM": "xterm-256color"}}
+{"version": 2, "width": 130, "height": 36, "title": "Medical Data Authenticator v0.5.0", "env": {"SHELL": "/bin/bash", "TERM": "xterm-256color"}}
 [0.5, "o", "$ "]
 [0.8, "o", "d"]
 [0.835, "o", "a"]
@@ -187,7 +187,7 @@
 [8.81, "o", "?"]
 [8.845, "o", "\""]
 [8.88, "o", "\r\n"]
-[9.18, "o", "{\"tool\":\"data-authenticator\",\"version\":\"0.4.1\",\"status\":\"fail\",\"redacted\":true,\"elapsed_us\":37,\"summary\":{\"total_records\":6,\"clean_records\":2,\"flagged_records\":4,\"missing_values\":2,\"duplicate_ids\":1,\"invalid_values\":4,\"total_issues\":7,\"issues_shown\":1,\"truncated\":true},\"issues\":[{\"row\":4,\"patient_id\":\"ID#1\",\"field\":\"age\",\"kind\":\"missing\",\"message\":\"Missing age\",\"fix_hint\":\"Check the original record; do not guess missing information.\"}]}\r\n"]
+[9.18, "o", "{\"tool\":\"data-authenticator\",\"version\":\"0.5.0\",\"status\":\"fail\",\"redacted\":true,\"elapsed_us\":37,\"summary\":{\"total_records\":6,\"clean_records\":2,\"flagged_records\":4,\"missing_values\":2,\"duplicate_ids\":1,\"invalid_values\":4,\"total_issues\":7,\"issues_shown\":1,\"truncated\":true},\"issues\":[{\"row\":4,\"patient_id\":\"ID#1\",\"field\":\"age\",\"kind\":\"missing\",\"message\":\"Missing age\",\"fix_hint\":\"Check the original record; do not guess missing information.\"}]}\r\n"]
 [9.21, "o", "exit code: 2\r\n"]
 [9.24, "o", "\r\n"]
 [10.44, "o", "$ "]
