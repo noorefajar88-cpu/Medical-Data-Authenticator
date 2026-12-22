@@ -133,13 +133,13 @@ Saves the results in a text file. To open it:
 | macOS | `open data_quality_report.txt` |
 | Windows | `notepad data_quality_report.txt` |
 
-### Clean a patient file
+### Clean a CSV file
 
 ```
 cargo run -- clean sample-data/patients.csv patients_cleaned.csv
 ```
 
-Creates a separate, cleaned copy. The original file is not changed. `fix` does the same as `clean`. Add `--dry-run` to preview the changes without creating a file.
+Creates a separate, cleaned copy of any CSV file. The original file is not changed. Spaces are trimmed in every column; the rules for blood groups and dates apply if the file has a `blood_group` or `date` column. `fix` does the same as `clean`. Add `--dry-run` to preview the changes without creating a file.
 
 | Problem | Fixed automatically? |
 | --- | --- |
@@ -232,12 +232,12 @@ cargo run -q -- validate sample-data/patients.csv --json --redact --limit 50
 | Option | Commands | What it does |
 | --- | --- | --- |
 | `--all` | validate | Print every issue without the menu |
-| `--json` | validate, profile, join, stats | Short machine-readable output |
+| `--json` | validate, fix, clean, profile, join, stats | Short machine-readable output |
 | `--redact` | validate, report, profile | Hide patient IDs; in `profile`, hide the ranges |
 | `--limit N` | validate, join, stats | List only the first N entries; counts still cover the whole file |
 | `--unique id+date` | validate, report | Allow repeat visits of the same patient |
 | `--delimiter D` | all that read a file | `,` `;` `tab` or `pipe`; default is auto-detect |
-| `--has-header` | profile, join, stats | Accept a header line that looks like data |
+| `--has-header` | fix, clean, profile, join, stats | Accept a header line that looks like data |
 | `--dry-run` | fix, clean | Preview changes without writing a file |
 | `--force` | fix, clean, join, stats | Replace an existing output file, but never the original |
 | `-o FILE` | join, stats | Save the result as CSV |
@@ -250,7 +250,7 @@ cargo run -q -- validate sample-data/patients.csv --json --redact --limit 50
 
 ## 6. Prepare Your CSV File
 
-`profile`, `join`, `stats` and `import` accept any columns. `validate`, `clean` and `report` need these five. Spelling such as `Patient ID` also works:
+`clean`, `profile`, `join`, `stats` and `import` accept any columns. `validate` and `report` need these five. Spelling such as `Patient ID` also works:
 
 | Column | Rule |
 | --- | --- |
@@ -274,10 +274,11 @@ P002,John Smith,45,O-,2026-10-13
 cargo test
 ```
 
-Runs 66 automated tests. They also cover difficult real-world files:
+Runs 72 automated tests. They also cover difficult real-world files:
 
 - German Excel files with umlauts, semicolons and dates such as `16.10.2026`
 - Blank lines and line breaks inside cells
+- A quote that is never closed
 - Rows with too many values, such as `Weber, Anna` without quotes
 - A file with 200,000 rows
 

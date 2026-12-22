@@ -606,13 +606,71 @@ fn spreadsheet_rows(data: &[u8], delimiter: u8) -> Vec<usize> {
     rows
 }
 
+/// Row of a quote that was opened but not closed correctly.
+///
+/// Such a quote hides all rows up to the next quote inside one cell, so bad
+/// rows would be skipped without a warning. Normal line breaks in quoted
+/// cells are allowed.
+fn broken_quote_row(data: &[u8], delimiter: u8) -> Option<usize> {
+    let mut row = 1;
+    let mut at_field_start = true;
+    let mut in_quotes = false;
+    let mut has_line_break = false;
+    let mut index = 0;
+
+    while index < data.len() {
+        let byte = data[index];
+        let next = data.get(index + 1).copied();
+
+        if in_quotes {
+            if byte == b'"' && next == Some(b'"') {
+                index += 1; // A doubled quote is a literal quote.
+            } else if byte == b'"' {
+                in_quotes = false;
+
+                // Text directly after the closing quote: this was really the
+                // opening quote of a later cell.
+                let ends_cell =
+                    next.is_none_or(|next| next == delimiter || b"\r\n ".contains(&next));
+
+                if has_line_break && !ends_cell {
+                    return Some(row);
+                }
+            } else if byte == b'\n' || byte == b'\r' {
+                has_line_break = true;
+            }
+        } else if byte == b'\n' || byte == b'\r' {
+            if byte == b'\r' && next == Some(b'\n') {
+                index += 1;
+            }
+
+            row += 1;
+            at_field_start = true;
+        } else {
+            in_quotes = byte == b'"' && at_field_start;
+            at_field_start = byte == delimiter;
+            has_line_break = false;
+        }
+
+        index += 1;
+    }
+
+    in_quotes.then_some(row)
+}
+
 /// The one place that decides how CSV data is read.
-fn csv_reader(data: &[u8], delimiter: u8) -> csv::Reader<&[u8]> {
-    ReaderBuilder::new()
+fn csv_reader(data: &[u8], delimiter: u8) -> Result<csv::Reader<&[u8]>> {
+    if let Some(row) = broken_quote_row(data, delimiter) {
+        return Err(format!(
+            "Row {row} has a quote (\") that is not closed, so the rows after it cannot be checked. Correct it first."
+        ));
+    }
+
+    Ok(ReaderBuilder::new()
         .trim(Trim::None)
         .flexible(true)
         .delimiter(delimiter)
-        .from_reader(data)
+        .from_reader(data))
 }
 
 /// Read a file, or stdin if the path is `-`.
@@ -634,7 +692,7 @@ fn open_bytes(path: &str, what: &str) -> Result<Vec<u8>> {
 pub fn count_records_with(path: &str, options: &Options) -> Result<usize> {
     let decoded = decode_text(read_input(path, "CSV")?)?;
 
-    let mut reader = csv_reader(&decoded.data, decoded.delimiter(options));
+    let mut reader = csv_reader(&decoded.data, decoded.delimiter(options))?;
 
     let mut count = 0;
 
@@ -667,7 +725,7 @@ fn analyze_bytes(data: Vec<u8>, options: &Options) -> Result<ValidationReport> {
     let delimiter = decoded.delimiter(options);
     let data = decoded.data.as_slice();
 
-    let mut reader = csv_reader(data, delimiter);
+    let mut reader = csv_reader(data, delimiter)?;
 
     let headers = reader
         .headers()
@@ -997,14 +1055,30 @@ pub fn fix_csv_with(
     let decoded = decode_text(read_input(input, "input CSV")?)?;
     let delimiter = decoded.delimiter(options);
 
-    let mut reader = csv_reader(&decoded.data, delimiter);
+    let mut reader = csv_reader(&decoded.data, delimiter)?;
 
     let headers = reader
         .headers()
         .map_err(|error| format!("Could not read CSV headers: {error}"))?
-        .clone();
+        .iter()
+        .map(|header| header.trim().to_string())
+        .collect::<Vec<String>>();
 
-    let indexes = required_column_indexes(&headers)?;
+    let records = reader
+        .records()
+        .collect::<std::result::Result<Vec<StringRecord>, csv::Error>>()
+        .map_err(|error| format!("Could not read CSV record: {error}"))?;
+
+    // Without a header line, the first record would not be cleaned.
+    if !options.has_header && looks_like_data(&headers, &records) {
+        return Err(NO_HEADER.to_string());
+    }
+
+    // Any CSV can be cleaned. These two rules apply only if the file has
+    // such a column.
+    let names = || headers.iter().map(String::as_str);
+    let blood_group_columns = matching_columns(names(), "blood_group");
+    let date_columns = matching_columns(names(), "date");
 
     let mut fix_report = FixReport {
         output_path: output.to_string(),
@@ -1032,9 +1106,7 @@ pub fn fix_csv_with(
         Some(csv_writer)
     };
 
-    for result in reader.records() {
-        let record = result.map_err(|error| format!("Could not read CSV record: {error}"))?;
-
+    for record in &records {
         fix_report.records_processed += 1;
 
         let mut cleaned: Vec<String> = record.iter().map(str::to_string).collect();
@@ -1052,30 +1124,27 @@ pub fn fix_csv_with(
             }
         }
 
-        if let Some(index) = indexes.get("blood_group").copied() {
-            if let Some(current) = cleaned.get(index).cloned() {
-                if !current.is_empty() && is_valid_blood_group(&current) {
-                    let normalized = current.to_ascii_uppercase();
+        for &index in &blood_group_columns {
+            let Some(value) = cleaned.get_mut(index) else {
+                continue;
+            };
 
-                    if normalized != current {
-                        fix_report.normalized_blood_groups += 1;
-                        cleaned[index] = normalized;
-                    }
-                }
+            let normalized = value.to_ascii_uppercase();
+
+            if is_valid_blood_group(value) && normalized != *value {
+                fix_report.normalized_blood_groups += 1;
+                *value = normalized;
             }
         }
 
-        if let Some(index) = indexes.get("date").copied() {
-            if let Some(current) = cleaned.get(index).cloned() {
-                let normalized =
-                    normalize_slash_date(&current).or_else(|| normalize_dot_date(&current));
+        for &index in &date_columns {
+            let Some(value) = cleaned.get_mut(index) else {
+                continue;
+            };
 
-                if let Some(normalized) = normalized {
-                    if normalized != current {
-                        fix_report.normalized_dates += 1;
-                        cleaned[index] = normalized;
-                    }
-                }
+            if let Some(normalized) = to_iso_date(value).filter(|date| date != value) {
+                fix_report.normalized_dates += 1;
+                *value = normalized;
             }
         }
 
@@ -1095,6 +1164,30 @@ pub fn fix_csv_with(
     }
 
     Ok(fix_report)
+}
+
+/// The result of `fix` as JSON. It contains counts only, never cell values.
+pub fn fix_to_json(report: &FixReport) -> String {
+    let output = if report.dry_run {
+        "null".to_string()
+    } else {
+        json_text(&report.output_path)
+    };
+
+    format!(
+        "{},\"dry_run\":{},\"output\":{output},\"records\":{},\"total_changes\":{},\
+         \"trimmed_fields\":{},\"normalized_blood_groups\":{},\"normalized_dates\":{},\
+         \"formula_cells\":{},\"converted_from\":{}}}",
+        json_start("ok"),
+        report.dry_run,
+        report.records_processed,
+        report.total_changes,
+        report.trimmed_fields,
+        report.normalized_blood_groups,
+        report.normalized_dates,
+        report.formula_cells,
+        report.converted_from.map_or("null".to_string(), json_text),
+    )
 }
 
 /// Marks the start of cells that a spreadsheet would run as a formula.
@@ -1262,7 +1355,7 @@ impl Table {
         let delimiter = decoded.delimiter(options);
         let line_rows = spreadsheet_rows(&decoded.data, delimiter);
 
-        let mut reader = csv_reader(&decoded.data, delimiter);
+        let mut reader = csv_reader(&decoded.data, delimiter)?;
 
         let headers: Vec<String> = reader
             .headers()
@@ -1302,48 +1395,11 @@ impl Table {
             table.rows.push(row);
         }
 
-        if !options.has_header && table.first_line_looks_like_data() {
-            // Do not repeat the values: they may be a patient's data.
-            return Err(
-                "The first line looks like data, not like column names. Add a header line, or use --has-header if it is correct."
-                    .to_string(),
-            );
+        if !options.has_header && looks_like_data(&table.headers, &table.records) {
+            return Err(NO_HEADER.to_string());
         }
 
         Ok(table)
-    }
-
-    /// Without a header line, the first patient would be shown as column
-    /// names. Names alone cannot be recognized, but dates, blood groups,
-    /// numbers and codes such as P001 can.
-    fn first_line_looks_like_data(&self) -> bool {
-        self.headers.iter().enumerate().any(|(index, header)| {
-            // Years are common column names: 2024, 2025, ...
-            let is_year = header.len() == 4
-                && header
-                    .parse::<u16>()
-                    .is_ok_and(|year| (1900..=2100).contains(&year));
-
-            if header.is_empty() || is_year {
-                return false;
-            }
-
-            if to_iso_date(header).is_some()
-                || is_valid_blood_group(header)
-                || parse_number(header, false).is_some()
-                || parse_number(header, true).is_some()
-            {
-                return true;
-            }
-
-            // A code with the same shape as every value below it.
-            header.contains(|character: char| character.is_ascii_digit())
-                && !self.records.is_empty()
-                && self
-                    .records
-                    .iter()
-                    .all(|record| value_shape(cell(record, index)) == value_shape(header))
-        })
     }
 
     /// Position of a column, ignoring upper and lower case.
@@ -1383,6 +1439,41 @@ impl Table {
             )),
         }
     }
+}
+
+/// The message does not repeat the values: they may be a patient's data.
+const NO_HEADER: &str = "The first line looks like data, not like column names. Add a header line, or use --has-header if it is correct.";
+
+/// Without a header line, the first patient would be shown as column names.
+/// Names alone cannot be recognized, but dates, blood groups, numbers and
+/// codes such as P001 can.
+fn looks_like_data(headers: &[String], records: &[StringRecord]) -> bool {
+    headers.iter().enumerate().any(|(index, header)| {
+        // Years are common column names: 2024, 2025, ...
+        let is_year = header.len() == 4
+            && header
+                .parse::<u16>()
+                .is_ok_and(|year| (1900..=2100).contains(&year));
+
+        if header.is_empty() || is_year {
+            return false;
+        }
+
+        if to_iso_date(header).is_some()
+            || is_valid_blood_group(header)
+            || parse_number(header, false).is_some()
+            || parse_number(header, true).is_some()
+        {
+            return true;
+        }
+
+        // A code with the same shape as every value below it.
+        header.contains(|character: char| character.is_ascii_digit())
+            && !records.is_empty()
+            && records
+                .iter()
+                .all(|record| value_shape(cell(record, index)) == value_shape(header))
+    })
 }
 
 /// Letters become `a` and digits `9`: P001 and P002 have the same shape.
