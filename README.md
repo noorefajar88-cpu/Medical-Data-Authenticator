@@ -10,7 +10,9 @@ A simple command-line tool built with Rust to check healthcare CSV files for com
 
 ## Why I built this
 
-AI agents that read a whole spreadsheet waste time and tokens, and patient files are private. Medical Data Authenticator works locally and offline, hides the patient IDs, and gives the agent a short answer with exact row numbers. It never changes the original file.
+I started with medical data because it is closest to my major. Patient files are private, and AI agents that read a whole spreadsheet waste time and tokens.
+
+Medical Data Authenticator works locally and offline, can hide patient IDs with `--redact`, and gives the agent a short answer with exact row numbers. It never changes the original file.
 
 It is built for **The Agentic OS** challenge.
 
