@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- A quote that is never closed is now an error with its row number. Before, the rows after it were hidden in one cell and `validate` could report a file with bad rows as valid.
+
+### Added
+- `fix` cleans any CSV file, not only patient files.
+- `fix --json` for agents. It contains counts only, never cell values.
+- 6 tests.
+
+### Changed
+- `fix` also trims column names, and stops if the header line is missing (`--has-header` overrides this).
+
 ## 0.4.1 (2026-12-22)
 
 ### Fixed
