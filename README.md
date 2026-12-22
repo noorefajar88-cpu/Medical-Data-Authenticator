@@ -18,6 +18,9 @@ It is built for **The Agentic OS** challenge: one binary that is friendly to AI 
 
 ## 1. Features
 
+- **Profile Any CSV:** Describe column types, missing values and ranges in a few lines, without showing text values.
+- **Safe Join:** Combine two CSV files on a shared key and report unmatched, missing and duplicate keys.
+- **Aggregation:** Count, sum, average, minimum and maximum per group.
 - **CSV Import:** Read CSV files and count records.
 - **Data Validation:** Check whether required information is present and valid.
 - **Duplicate Detection:** Find patient IDs that appear more than once.
@@ -99,7 +102,7 @@ This downloads the required dependencies and builds the application.
 cargo run -- --version
 ```
 
-If the installation is successful, the program will display its version (`data-authenticator 0.3.1`).
+If the installation is successful, the program will display its version (`data-authenticator 0.4.0`).
 
 ## 5. How to Use the Tool
 
@@ -297,6 +300,87 @@ What is fixed automatically, and what isn't:
 
 The tool never guesses medical information, because an invented value in a patient record could be harmful.
 
+### Work with any CSV file: `profile`, `join` and `stats`
+
+The checks above are made for patient files. These three commands work with **any** CSV file. An AI agent gets a short answer instead of the rows.
+
+**1. What is in this file?**
+
+```
+cargo run -q -- profile sample-data/visits.csv
+```
+
+```
+visits.csv: 6 records, 5 columns, comma-separated
+
+Column     | Type   | Missing | Distinct | Misfits | Min        | Max
+-----------+--------+---------+----------+---------+------------+-----------
+visit_id   | text   | 0       | 6        | 0       | -          | -
+patient_id | text   | 0       | 5        | 0       | -          | -
+visit_date | date   | 0       | 6        | 0       | 2026-10-12 | 2026-11-09
+department | text   | 0       | 2        | 0       | -          | -
+cost       | number | 1       | 5        | 0       | 60         | 120.5
+
+Unique in every row (good join keys): visit_id, visit_date
+```
+
+*Misfits* are values that do not match the column type, for example `abc` in a number column. Text values are never shown. `--redact` also hides Min and Max.
+
+**2. Combine two files on a shared key**
+
+```
+cargo run -q -- join sample-data/patients.csv sample-data/visits.csv --on patient_id --ignore-case
+```
+
+```
+DATA AUTHENTICATOR - JOIN REPORT
+
+                  | Left file | Right file
+------------------+-----------+-----------
+Records           | 6         | 6
+Matched           | 5         | 5
+Without a partner | 1         | 1
+Missing keys      | 0         | 0
+Duplicate keys    | 1         | 1
+
+Left rows without a partner: 4
+Right rows without a partner: 6
+WARNING: Keys are repeated in both files, so 1 left and 1 right record(s) appear again in the result. Sums may count them twice.
+Check only: the join would give 6 records. Add -o FILE to save it.
+```
+
+The warning is real: `P001` is in the sample patient file twice, so the cost of that visit would be counted twice. Without `-o` nothing is written. Add `-o joined.csv` to save the result.
+
+- If the key has different names, use `--on customer=id` (left name first).
+- `--type inner` (default) keeps only matching rows. `--type left` keeps every row of the first file.
+- Keys must be equal, including upper and lower case, unless you add `--ignore-case`.
+- Empty keys never match each other.
+- Reports show row numbers, never key values. The joined file itself contains the real data.
+
+**3. Calculate values per group**
+
+```
+cargo run -q -- stats sample-data/visits.csv --group-by department --sum cost --avg cost
+```
+
+```
+visits.csv: 6 records
+
+department | count | sum_cost | avg_cost
+-----------+-------+----------+-----------
+Cardiology | 3     | 325.75   | 108.583333
+Radiology  | 3     | 140      | 70
+
+Left out in 'cost': 1 missing, 0 not usable
+```
+
+- Use several columns with commas: `--group-by department,patient_id`. Without `--group-by` you get one total.
+- `--min` and `--max` also work for dates.
+- Values that cannot be used are counted and reported, never guessed. For German numbers such as `1.234,50`, add `--decimal-comma`.
+- `--hide patient_id` replaces the values of a group column with `patient_id#1`, `patient_id#2`. A group with only one record can still reveal that person's values.
+
+`join` and `stats` refuse files in which a row has more values than the header, because shifted columns would give wrong results.
+
 ### Options
 
 Options may be placed before or after the filename.
@@ -304,25 +388,29 @@ Options may be placed before or after the filename.
 | Option | Commands | What it does |
 | --- | --- | --- |
 | `--all` | validate | Print every issue without the menu |
-| `--json` | validate | Compact machine-readable output |
-| `--redact` | validate, report | Replace patient IDs with `ID#1`, `ID#2` |
-| `--limit N` | validate | List only the first N issues; counts still cover the whole file |
-| `--delimiter D` | validate, report, import, fix | `,` `;` `tab` or `pipe`; default is auto-detect |
+| `--json` | validate, profile, join, stats | Compact machine-readable output |
+| `--redact` | validate, report, profile | Replace patient IDs with `ID#1`, `ID#2`; in `profile`, hide Min and Max |
+| `--limit N` | validate, join, stats | List only the first N issues, unmatched rows (default 10) or groups (default 50); counts still cover the whole file |
+| `--delimiter D` | all commands that read a file | `,` `;` `tab` or `pipe`; default is auto-detect |
 | `--unique id\|id+date` | validate, report | What counts as a duplicate; default `id` |
 | `--dry-run` | fix, clean | Preview changes without writing a file |
-| `--force` | fix, clean | Replace an output file that already exists |
+| `--force` | fix, clean, join, stats | Replace an output file that already exists, but never an input file |
+| `-o FILE` | join, stats | Save the complete result as CSV |
 
 Row numbers match spreadsheet rows: the header is row 1, the first record is row 2. Blank lines are counted, and a line break inside a quoted cell stays in the same row.
 
 ### Difficult real-world files
 
-These cases are covered by automated tests in `tests/extreme_tests.rs`:
+These cases are covered by automated tests in `tests/extreme_tests.rs` and `tests/table_tests.rs`:
 
 | Situation | What the tool does |
 | --- | --- |
 | German Excel export (semicolons, Windows-1252 umlauts, `16.10.2026`) | Reads it; `fix` writes UTF-8 and ISO dates |
 | Excel "Unicode text" (UTF-16, tabs) | Reads it |
 | File that mixes text encodings | Stops with an error instead of damaging names |
+| Excel `sep=;` line | Uses it and does not count it as a row |
+| Empty rows such as `,,,,` | One issue per row in `validate`; ignored by `profile`, `join` and `stats` |
+| Row with too many values, e.g. `Weber, Anna` without quotes | One clear issue; `join` and `stats` refuse the file |
 | Blank lines, line breaks and quotes inside cells | Row numbers still match the spreadsheet |
 | 200,000 rows | Exact counts; the `--limit 1` answer stays under 1,000 characters |
 | Output name is the original or another CSV | Refuses, the file stays unchanged |
@@ -332,13 +420,13 @@ These cases are covered by automated tests in `tests/extreme_tests.rs`:
 | Code | Meaning |
 | --- | --- |
 | 0 | All records valid, or the command succeeded |
-| 1 | File error, missing column or invalid command-line argument |
+| 1 | File error, missing column or invalid command-line argument (with `--json`, the error is JSON too) |
 | 2 | Validation finished and found data-quality issues |
 
 ### Use from scripts and AI agents
 
 ```bash
-data-authenticator context                      # rules and exit codes in about 25 lines
+data-authenticator context                      # commands, rules and exit codes in about 45 lines
 cat patients.csv | data-authenticator validate - --json --redact --limit 50
 echo $?                                         # 2 means issues were found
 ```
@@ -472,6 +560,8 @@ windows-x86_64.exe validate sample-data\patients.csv
 
 ## 10. Prepare Your CSV File
 
+`profile`, `join`, `stats` and `import` accept any columns. The columns below are only needed for `validate`, `fix` and `report`.
+
 You can use the included example file:
 
 `sample-data/patients.csv`
@@ -513,7 +603,8 @@ Medical-Data-Authenticator/
 │
 ├── sample-data/
 │   ├── patients.csv
-│   └── privacy-test.csv
+│   ├── privacy-test.csv
+│   └── visits.csv
 │
 ├── scripts/
 │   ├── token_benchmark.py
@@ -525,7 +616,8 @@ Medical-Data-Authenticator/
 │
 ├── tests/
 │   ├── cli_tests.rs
-│   └── extreme_tests.rs
+│   ├── extreme_tests.rs
+│   └── table_tests.rs
 │
 ├── .gitignore
 ├── Cargo.toml
@@ -563,7 +655,7 @@ python3 scripts/token_benchmark.py
 | **Price** | $0, forever | $29 / month | €490 / project, one-time |
 | **Status** | Available now | Planned, join the waitlist | Planned, ask us |
 | **For** | Students, solo builders, agent developers and clinics | Teams that run audits every day | Clinics and labs that want hands-on setup |
-| **What you get** | Everything in v0.3.1: `validate`, `fix`, `report`, `import` and `context`; JSON output, stdin piping, ID pseudonymization and `--limit`; delimiter auto-detection; binaries for Linux, macOS and Windows; no account, licence key or row limit | Custom schema files for your own columns and rules; batch audits of a whole folder of CSV files; signed audit receipts for compliance records; email support | Installation and testing on your own workstations; rules adapted to your CSV exports; a staff walkthrough. The source stays MIT, so you keep full control |
+| **What you get** | Everything in v0.4.0: `validate`, `fix`, `report`, `import`, `profile`, `join`, `stats` and `context`; JSON output, stdin piping, ID pseudonymization and `--limit`; delimiter auto-detection; binaries for Linux, macOS and Windows; no account, licence key or row limit | Custom schema files for your own columns and rules; batch audits of a whole folder of CSV files; signed audit receipts for compliance records; email support | Installation and testing on your own workstations; rules adapted to your CSV exports; a staff walkthrough. The source stays MIT, so you keep full control |
 | **Get started** | [Download](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads) | [Join the waitlist](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/issues/new?title=Pro+waitlist&body=Which+Pro+feature+do+you+need+first%3F) | [Ask about onboarding](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/issues/new?title=Onboarding+request&body=Tell+us+about+your+CSV+exports.) |
 
 Pro Add-Ons and Clinic Onboarding are not available yet; their prices are target prices.
