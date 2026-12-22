@@ -1,6 +1,6 @@
 [package]
 name = "data-authenticator"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 description = "A local-first, privacy-conscious CSV quality gatekeeper for AI agents"
 license = "MIT"

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.1
+
+### Fixed
+- `report` could overwrite the original CSV when both names were the same. It now refuses to replace the input or any other file that is not an older report.
+- Row numbers were wrong after blank lines. They now always match the spreadsheet row.
+- Files saved as Windows-1252 or UTF-16 (common in Excel) stopped with an error. They are now read, and `fix` writes UTF-8.
+- `import` ignored `--delimiter`.
+- Values such as `+5` were accepted as an age or part of a date.
+
+### Added
+- `fix` converts German dates (`16.10.2026`) to `2026-10-16`.
+- `--force` for `fix`/`clean`. **Changed behavior:** without it, an existing output file is no longer replaced.
+- 10 tests with difficult real-world files.
+
 ## 0.3.0
 
 ### Fixed

@@ -25,6 +25,8 @@ pub struct Options {
     /// Field delimiter. `None` means "detect it from the header line".
     pub delimiter: Option<u8>,
     pub unique_key: UniqueKey,
+    /// Allow `fix` to replace an output file that already exists.
+    pub force: bool,
 }
 
 impl Default for Options {
@@ -32,6 +34,7 @@ impl Default for Options {
         Options {
             delimiter: None,
             unique_key: UniqueKey::Id,
+            force: false,
         }
     }
 }
@@ -174,7 +177,7 @@ impl ValidationReport {
 
     pub fn summary(&self) -> String {
         format!(
-            "DATA AUTHENTICATOR - DATA QUALITY REPORT\n\
+            "{REPORT_TITLE}\n\
              ----------------------------------------\n\
              Total records:                 {}\n\
              Clean records:                 {}\n\
@@ -203,6 +206,8 @@ pub struct FixReport {
     pub records_processed: usize,
     pub output_path: String,
     pub dry_run: bool,
+    /// Original encoding if the text was converted to UTF-8.
+    pub converted_from: Option<&'static str>,
 }
 
 fn column_index(headers: &StringRecord, name: &str) -> Option<usize> {
@@ -261,10 +266,11 @@ pub fn is_valid_patient_id(id: &str) -> bool {
 }
 
 pub fn is_valid_age(age: &str) -> bool {
-    match age.trim().parse::<u8>() {
-        Ok(value) => value <= 130,
-        Err(_) => false,
-    }
+    let age = age.trim();
+
+    // Rust also parses "+5" as a number, so require plain digits.
+    age.bytes().all(|byte| byte.is_ascii_digit())
+        && matches!(age.parse::<u8>(), Ok(value) if value <= 130)
 }
 
 pub fn is_valid_blood_group(group: &str) -> bool {
@@ -298,6 +304,9 @@ pub fn is_valid_date(date: &str) -> bool {
         || parts[0].len() != 4
         || parts[1].len() != 2
         || parts[2].len() != 2
+        || !parts
+            .iter()
+            .all(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
     {
         return false;
     }
@@ -343,6 +352,29 @@ fn normalize_slash_date(date: &str) -> Option<String> {
     }
 }
 
+/// Convert a German style date (`16.10.2026` or `1.3.2026`) to YYYY-MM-DD.
+/// Dates written with dots are always day first. Two-digit years are not
+/// converted, because the century would be a guess.
+fn normalize_dot_date(date: &str) -> Option<String> {
+    let parts: Vec<&str> = date.trim().split('.').collect();
+
+    if parts.len() != 3
+        || !(1..=2).contains(&parts[0].len())
+        || !(1..=2).contains(&parts[1].len())
+        || parts[2].len() != 4
+    {
+        return None;
+    }
+
+    let candidate = format!("{}-{:0>2}-{:0>2}", parts[2], parts[1], parts[0]);
+
+    if is_valid_date(&candidate) {
+        Some(candidate)
+    } else {
+        None
+    }
+}
+
 fn empty_report() -> ValidationReport {
     ValidationReport {
         total_records: 0,
@@ -363,6 +395,147 @@ fn read_all<R: Read>(mut reader: R, what: &str) -> Result<Vec<u8>> {
     Ok(data)
 }
 
+/// Windows-1252 characters for the bytes 0x80 to 0x9F. All other bytes have
+/// the same number as their Unicode character.
+const WINDOWS_1252: [char; 32] = [
+    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ',
+    '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—',
+    '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+];
+
+/// File content as UTF-8, plus what must be known to write it back.
+struct DecodedText {
+    data: Vec<u8>,
+    /// Name of the original encoding if the text had to be converted.
+    converted_from: Option<&'static str>,
+    /// The file started with a byte order mark (Excel uses it to detect UTF-8).
+    had_bom: bool,
+}
+
+/// Turn the bytes of a CSV file into UTF-8. Excel often saves CSV files as
+/// Windows-1252 (umlauts!) or UTF-16 instead.
+fn decode_text(mut data: Vec<u8>) -> Result<DecodedText> {
+    let little_endian = data.starts_with(&[0xFF, 0xFE]);
+    let big_endian = data.starts_with(&[0xFE, 0xFF]);
+
+    if little_endian || big_endian {
+        let name = if little_endian { "UTF-16 LE" } else { "UTF-16 BE" };
+
+        let units: Vec<u16> = data[2..]
+            .chunks_exact(2)
+            .map(|pair| {
+                if little_endian {
+                    u16::from_le_bytes([pair[0], pair[1]])
+                } else {
+                    u16::from_be_bytes([pair[0], pair[1]])
+                }
+            })
+            .collect();
+
+        let text = String::from_utf16(&units)
+            .map_err(|_| format!("Could not read the file as {name} text."))?;
+
+        return Ok(DecodedText {
+            data: text.into_bytes(),
+            converted_from: Some(name),
+            had_bom: true,
+        });
+    }
+
+    let had_bom = data.starts_with(&[0xEF, 0xBB, 0xBF]);
+
+    if had_bom {
+        data.drain(..3);
+    }
+
+    if std::str::from_utf8(&data).is_ok() {
+        return Ok(DecodedText {
+            data,
+            converted_from: None,
+            had_bom,
+        });
+    }
+
+    // If some special characters are valid UTF-8 and others are not, the file
+    // mixes encodings. Converting it would damage the valid names.
+    let mixed = data
+        .utf8_chunks()
+        .any(|chunk| !chunk.valid().is_ascii());
+
+    if had_bom || mixed {
+        return Err(
+            "The file mixes text encodings. Save it again as 'CSV UTF-8' and retry."
+                .to_string(),
+        );
+    }
+
+    let text: String = data
+        .iter()
+        .map(|&byte| match byte {
+            0x80..=0x9F => WINDOWS_1252[(byte - 0x80) as usize],
+            _ => byte as char,
+        })
+        .collect();
+
+    Ok(DecodedText {
+        data: text.into_bytes(),
+        converted_from: Some("Windows-1252"),
+        had_bom,
+    })
+}
+
+/// Spreadsheet row number of every non-empty line, header included.
+///
+/// The csv crate skips blank lines without counting them, but a spreadsheet
+/// shows them as empty rows. A line break inside quotes stays in the same row.
+fn spreadsheet_rows(data: &[u8], delimiter: u8) -> Vec<usize> {
+    let mut rows = Vec::new();
+    let mut row = 1;
+    let mut row_is_empty = true;
+    let mut at_field_start = true;
+    let mut in_quotes = false;
+    let mut index = 0;
+
+    while index < data.len() {
+        let byte = data[index];
+
+        if in_quotes {
+            // A doubled quote is a literal quote; a single one ends the field.
+            if byte == b'"' {
+                if data.get(index + 1) == Some(&b'"') {
+                    index += 1;
+                } else {
+                    in_quotes = false;
+                }
+            }
+        } else if byte == b'\n' || byte == b'\r' {
+            if !row_is_empty {
+                rows.push(row);
+            }
+
+            if byte == b'\r' && data.get(index + 1) == Some(&b'\n') {
+                index += 1;
+            }
+
+            row += 1;
+            row_is_empty = true;
+            at_field_start = true;
+        } else {
+            in_quotes = byte == b'"' && at_field_start;
+            at_field_start = byte == delimiter;
+            row_is_empty = false;
+        }
+
+        index += 1;
+    }
+
+    if !row_is_empty {
+        rows.push(row);
+    }
+
+    rows
+}
+
 fn open_bytes(path: &str, what: &str) -> Result<Vec<u8>> {
     let file = File::open(path)
         .map_err(|error| format!("Could not open {what} '{path}': {error}"))?;
@@ -371,12 +544,20 @@ fn open_bytes(path: &str, what: &str) -> Result<Vec<u8>> {
 }
 
 pub fn count_records(path: &str) -> Result<usize> {
-    let data = open_bytes(path, "CSV")?;
+    count_records_with(path, &Options::default())
+}
+
+pub fn count_records_with(path: &str, options: &Options) -> Result<usize> {
+    let data = decode_text(open_bytes(path, "CSV")?)?.data;
+
+    let delimiter = options
+        .delimiter
+        .unwrap_or_else(|| detect_delimiter(&data));
 
     let mut reader = ReaderBuilder::new()
         .trim(Trim::None)
         .flexible(true)
-        .delimiter(detect_delimiter(&data))
+        .delimiter(delimiter)
         .from_reader(data.as_slice());
 
     let mut count = 0;
@@ -402,7 +583,7 @@ pub fn analyze_csv_with(
 ) -> Result<ValidationReport> {
     let data = open_bytes(path, "CSV")?;
 
-    analyze_bytes(&data, options)
+    analyze_bytes(&decode_text(data)?.data, options)
 }
 
 pub fn analyze_reader<R: Read>(
@@ -417,7 +598,7 @@ pub fn analyze_reader_with<R: Read>(
 ) -> Result<ValidationReport> {
     let data = read_all(reader, "CSV input")?;
 
-    analyze_bytes(&data, options)
+    analyze_bytes(&decode_text(data)?.data, options)
 }
 
 fn analyze_bytes(
@@ -442,6 +623,8 @@ fn analyze_bytes(
     let indexes = required_column_indexes(&headers)?;
     let mut report = empty_report();
 
+    // rows[0] is the header, rows[1] the first record.
+    let rows = spreadsheet_rows(data, delimiter);
     let mut seen_keys: HashMap<String, usize> = HashMap::new();
 
     for (record_index, result) in reader.records().enumerate() {
@@ -450,7 +633,8 @@ fn analyze_bytes(
 
         report.total_records += 1;
 
-        let row_number = record_index + 2;
+        let row_number =
+            rows.get(record_index + 1).copied().unwrap_or(record_index + 2);
         let patient_id = value(&record, &indexes, "patient_id");
         let date = value(&record, &indexes, "date");
 
@@ -735,7 +919,7 @@ fn comparable_path(path: &str) -> Result<PathBuf> {
     Ok(canonical_parent.join(filename))
 }
 
-fn ensure_different_files(input: &str, output: &str) -> Result<()> {
+pub fn ensure_different_files(input: &str, output: &str) -> Result<()> {
     let input_path = comparable_path(input)?;
     let output_path = comparable_path(output)?;
 
@@ -765,7 +949,14 @@ pub fn fix_csv_with(
 ) -> Result<FixReport> {
     ensure_different_files(input, output)?;
 
-    let data = open_bytes(input, "input CSV")?;
+    if !dry_run && !options.force && Path::new(output).exists() {
+        return Err(format!(
+            "Output file '{output}' already exists. Choose another name or add --force to replace it."
+        ));
+    }
+
+    let decoded = decode_text(open_bytes(input, "input CSV")?)?;
+    let data = decoded.data;
 
     let delimiter = options
         .delimiter
@@ -787,15 +978,23 @@ pub fn fix_csv_with(
     let mut fix_report = FixReport {
         output_path: output.to_string(),
         dry_run,
+        converted_from: decoded.converted_from,
         ..FixReport::default()
     };
 
     let mut writer = if dry_run {
         None
     } else {
-        let output_file = File::create(output).map_err(|error| {
+        let mut output_file = File::create(output).map_err(|error| {
             format!("Could not create output CSV '{output}': {error}")
         })?;
+
+        // Without this mark Excel would show umlauts in UTF-8 files wrongly.
+        if decoded.had_bom || decoded.converted_from.is_some() {
+            output_file.write_all(&[0xEF, 0xBB, 0xBF]).map_err(|error| {
+                format!("Could not write output CSV '{output}': {error}")
+            })?;
+        }
 
         let mut csv_writer = WriterBuilder::new()
             .delimiter(delimiter)
@@ -841,7 +1040,10 @@ pub fn fix_csv_with(
 
         if let Some(index) = indexes.get("date").copied() {
             if let Some(current) = cleaned.get(index).cloned() {
-                if let Some(normalized) = normalize_slash_date(&current) {
+                let normalized = normalize_slash_date(&current)
+                    .or_else(|| normalize_dot_date(&current));
+
+                if let Some(normalized) = normalized {
                     if normalized != current {
                         fix_report.normalized_dates += 1;
                         cleaned[index] = normalized;
@@ -873,10 +1075,24 @@ pub fn fix_csv_with(
     Ok(fix_report)
 }
 
+/// First words of every text report; used to recognize our own files.
+const REPORT_TITLE: &str = "DATA AUTHENTICATOR - DATA QUALITY REPORT";
+
+/// Write the text report. An older report may be replaced, but any other
+/// existing file (for example a patient CSV) is protected.
 pub fn write_report(
     report: &ValidationReport,
     output: &str,
 ) -> Result<()> {
+    if Path::new(output).is_file()
+        && !open_bytes(output, "existing file")?
+            .starts_with(REPORT_TITLE.as_bytes())
+    {
+        return Err(format!(
+            "'{output}' already exists and is not a report; it was not changed. Choose another name."
+        ));
+    }
+
     let mut file = File::create(output)
         .map_err(|error| format!("Could not create report '{output}': {error}"))?;
 
