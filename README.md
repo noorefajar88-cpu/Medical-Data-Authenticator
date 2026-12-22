@@ -51,7 +51,7 @@ cargo build --release
 cargo run -- --version
 ```
 
-If it worked, you see `data-authenticator 0.4.1`.
+If it worked, you see `data-authenticator 0.5.0`.
 
 ### Option B: Use a pre-built binary (no Rust needed)
 
@@ -296,7 +296,7 @@ Tokens an AI agent needs for 10,000 rows, counted with OpenAI's `o200k_base` tok
 
 On very dirty files the full list saves much less, which is why `--limit` exists. The saving is for large files: for fewer than about 300 rows, reading the file directly can be shorter. You can repeat the test with `scripts/token_benchmark.py`.
 
-## 9. Pricing
+## 9. Pricing and Marketing
 
 | Plan | Price | Status |
 | --- | --- | --- |
@@ -305,6 +305,10 @@ On very dirty files the full list saves much less, which is why `--limit` exists
 | **Clinic Onboarding** | €490 / project, one-time | Planned |
 
 The prices of the planned offers are target prices. See the [website](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#pricing) for details.
+
+**Target group:** People who use AI agents with CSV files, and data teams that work with private files.
+
+**How users find it:** Developers find the tool through GitHub topics and the website demo. It is free and needs no account, so it is easy to try. Teams that use it every day can later pay for the planned offers.
 
 ## 10. Privacy and Limitations
 
