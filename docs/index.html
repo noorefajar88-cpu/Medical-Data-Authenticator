@@ -814,9 +814,16 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
   <script>
     // On phones, close the menu after a link is tapped.
     document.querySelectorAll('#navLinks .nav-link').forEach(function (link) {
-      link.addEventListener('click', function () {
+      link.addEventListener('click', function (event) {
         var menu = document.getElementById('navLinks');
-        if (menu.classList.contains('show')) { bootstrap.Collapse.getOrCreateInstance(menu).hide(); }
+        if (!menu.classList.contains('show')) { return; }
+        // Closing the menu moves the page, so scroll only afterwards.
+        event.preventDefault();
+        menu.addEventListener('hidden.bs.collapse', function () {
+          location.hash = '';
+          location.hash = link.getAttribute('href');
+        }, { once: true });
+        bootstrap.Collapse.getOrCreateInstance(menu).hide();
       });
     });
   </script>
