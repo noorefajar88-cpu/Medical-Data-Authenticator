@@ -9,8 +9,7 @@ const HEADER: &str = "patient_id,name,age,blood_group,date\n";
 
 /// A fresh, empty folder for one test.
 fn folder(name: &str) -> PathBuf {
-    let path = std::env::temp_dir()
-        .join(format!("da_extreme_{}_{name}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("da_extreme_{}_{name}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).expect("create test folder");
     path
@@ -40,7 +39,10 @@ fn report_never_overwrites_the_input_or_other_data() {
     fs::write(dir.join("b.csv"), &csv).unwrap();
 
     for output in ["a.csv", "./a.csv", "b.csv"] {
-        assert_eq!(run(&dir, &["report", "a.csv", output]).status.code(), Some(1));
+        assert_eq!(
+            run(&dir, &["report", "a.csv", output]).status.code(),
+            Some(1)
+        );
     }
 
     assert_eq!(fs::read_to_string(dir.join("a.csv")).unwrap(), csv);
@@ -48,24 +50,36 @@ fn report_never_overwrites_the_input_or_other_data() {
 
     // Creating a report and refreshing it later still works.
     for _ in 0..2 {
-        assert_eq!(run(&dir, &["report", "a.csv", "r.txt"]).status.code(), Some(0));
+        assert_eq!(
+            run(&dir, &["report", "a.csv", "r.txt"]).status.code(),
+            Some(0)
+        );
     }
 }
 
 #[test]
 fn fix_replaces_an_existing_file_only_with_force() {
     let dir = folder("force");
-    fs::write(dir.join("in.csv"), format!("{HEADER}P1,Ann,30,a+,2020-01-01\n")).unwrap();
+    fs::write(
+        dir.join("in.csv"),
+        format!("{HEADER}P1,Ann,30,a+,2020-01-01\n"),
+    )
+    .unwrap();
     fs::write(dir.join("out.csv"), "important").unwrap();
 
     let refused = run(&dir, &["fix", "in.csv", "out.csv"]);
     assert_eq!(refused.status.code(), Some(1));
     assert!(stderr(&refused).contains("--force"));
-    assert_eq!(fs::read_to_string(dir.join("out.csv")).unwrap(), "important");
+    assert_eq!(
+        fs::read_to_string(dir.join("out.csv")).unwrap(),
+        "important"
+    );
 
     let forced = run(&dir, &["fix", "in.csv", "out.csv", "--force"]);
     assert_eq!(forced.status.code(), Some(0));
-    assert!(fs::read_to_string(dir.join("out.csv")).unwrap().contains("A+"));
+    assert!(fs::read_to_string(dir.join("out.csv"))
+        .unwrap()
+        .contains("A+"));
 
     // --force must never allow replacing the original.
     let same = run(&dir, &["fix", "in.csv", "in.csv", "--force"]);
@@ -144,13 +158,19 @@ fn ambiguous_or_impossible_dates_are_not_converted() {
     fs::write(dir.join("d.csv"), format!("{HEADER}{rows}")).unwrap();
 
     run(&dir, &["fix", "d.csv", "out.csv"]);
-    assert!(fs::read_to_string(dir.join("out.csv")).unwrap().contains(rows));
+    assert!(fs::read_to_string(dir.join("out.csv"))
+        .unwrap()
+        .contains(rows));
 }
 
 #[test]
 fn numbers_with_a_plus_sign_are_invalid() {
     let dir = folder("plus");
-    fs::write(dir.join("p.csv"), format!("{HEADER}P1,Ann,+5,A+,2020-+1-01\n")).unwrap();
+    fs::write(
+        dir.join("p.csv"),
+        format!("{HEADER}P1,Ann,+5,A+,2020-+1-01\n"),
+    )
+    .unwrap();
 
     let text = stdout(&run(&dir, &["validate", "p.csv", "--json"]));
     assert!(text.contains("\"invalid_values\":2"), "{text}");
@@ -180,7 +200,10 @@ fn large_file_keeps_exact_counts_and_rows() {
     }
 
     fs::write(dir.join("big.csv"), csv).unwrap();
-    let output = run(&dir, &["validate", "big.csv", "--json", "--redact", "--limit", "1"]);
+    let output = run(
+        &dir,
+        &["validate", "big.csv", "--json", "--redact", "--limit", "1"],
+    );
     let text = stdout(&output);
 
     assert!(text.contains("\"total_records\":200000"));

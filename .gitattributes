@@ -1,1 +1,2 @@
 scripts/*.py linguist-detectable=false
+docs/vendor/** linguist-vendored

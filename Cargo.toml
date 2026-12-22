@@ -1,8 +1,8 @@
 [package]
 name = "data-authenticator"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
-description = "A local-first, privacy-conscious CSV quality gatekeeper for AI agents"
+description = "Offline CSV checker: validates patient files and profiles, joins and summarizes any CSV"
 license = "MIT"
 repository = "https://github.com/noorefajar88-cpu/Medical-Data-Authenticator"
 readme = "README.md"
