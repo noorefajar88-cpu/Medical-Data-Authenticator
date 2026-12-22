@@ -1,64 +1,45 @@
-<div align="center">
-
 # Medical Data Authenticator
 
-### One duplicate row. A €120.50 visit counted twice. No warning.
+A free tool that finds mistakes in CSV files. It runs on your own computer and never sends your data anywhere.
 
-This tool warns you. It checks patient files, joins and summarizes any CSV,<br>and never sends a single record anywhere.
+You can use it to:
 
-[![Build](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/actions/workflows/main.yml)
-[![Release](https://img.shields.io/github/v/release/noorefajar88-cpu/Medical-Data-Authenticator?color=0f9d84)](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-3b82f6)](LICENSE)
-[![Written in Rust](https://img.shields.io/badge/written%20in-Rust-12263f)](https://www.rust-lang.org/)
+- **Check patient files** for missing, wrong or duplicate values
+- **Join two CSV files** and get a warning if something would be counted twice
+- **Calculate totals** for any CSV file
+- **Give AI agents a short answer**, so they don't have to read the whole file
 
-[Website](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/) · [Downloads](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads) · [Changelog](CHANGELOG.md)
+[Website](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/) | [Downloads](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads) | [Changelog](CHANGELOG.md)
 
-<img src="docs/img/demo.gif" alt="The join command warns that keys are repeated in both files, then stats shows totals per department" width="820">
+## Why I built this
 
-</div>
-
-## Why use it?
-
-| Without it | With it |
-| --- | --- |
-| A duplicate row quietly changes your totals | `join` warns you before you add anything up |
-| Your AI agent reads every row and burns tokens | It gets one short answer |
-| Real names and IDs end up in an AI chat | `profile` never shows names; `--redact` hides patient IDs |
-| A cleaning script overwrites your only copy | Your original file is never changed |
-
-**Free, offline and one single file.** Nothing to install, no account.
-
-**[Download it](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads)** or [try it in one minute](#quick-start).
-
-**Contents:** [Quick start](#quick-start) · [Any CSV](#work-with-any-csv-file-profile-join-and-stats) · [Patient files](#check-patient-files-validate-fix-and-report) · [AI agents](#use-it-with-ai-agents) · [Options](#options) · [Difficult files](#difficult-real-world-files) · [Pricing](#pricing) · [Privacy](#privacy-and-limits)
+AI agents that read a whole spreadsheet waste tokens, and patient files are private. This tool gives the agent only what it needs. I built it for **The Agentic OS** challenge.
 
 ## Quick start
 
-Get the project with its sample files:
+**1. Get the project with its sample files**
 
 ```bash
 git clone https://github.com/noorefajar88-cpu/Medical-Data-Authenticator.git
 cd Medical-Data-Authenticator
 ```
 
-Download the program for your computer into this folder. No Rust is needed. On a Mac with an Apple chip:
+**2. Download the program** (this example is for a Mac with an Apple chip)
 
 ```bash
 curl -fLo data-authenticator https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest/download/macos-aarch64
 chmod +x data-authenticator
-./data-authenticator --version
 ```
 
-| System | File name in the link |
-| --- | --- |
-| Linux ARM64 (static) | `linux-aarch64` |
-| Linux Intel/AMD (static) | `linux-x86_64` |
-| macOS Apple chip | `macos-aarch64` |
-| Windows 64-bit | `windows-x86_64.exe` |
+**3. Try it**
 
-On Windows, use the [download button](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads) and write `.\windows-x86_64.exe` instead of `./data-authenticator`. Checksums are in `SHA256SUMS` on the [release page](https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest).
+```bash
+./data-authenticator validate sample-data/patients.csv --all
+```
 
-**Build it yourself:** install [Rust](https://rustup.rs/), then write `cargo run -q --` instead of `./data-authenticator`.
+**Other systems:** replace `macos-aarch64` in the link with `linux-aarch64` (ARM) or `linux-x86_64` (Intel/AMD). On Windows, use the [download button](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#downloads) and write `.\windows-x86_64.exe` instead of `./data-authenticator`.
+
+**With Rust:** you can also skip step 2 and write `cargo run -q --` instead of `./data-authenticator`.
 
 ## Commands
 
@@ -75,7 +56,7 @@ On Windows, use the [download button](https://noorefajar88-cpu.github.io/Medical
 
 ## Work with any CSV file: `profile`, `join` and `stats`
 
-**What is in this file?** Text values such as names are never shown. `--redact` also hides Min and Max.
+**See what is in a file.** Text values such as names are never shown. `--redact` also hides Min and Max.
 
 ```bash
 ./data-authenticator profile sample-data/visits.csv
@@ -95,7 +76,7 @@ cost       | number | 1       | 5        | 0       | 60         | 120.5
 Unique in every row (good join keys): visit_id, visit_date
 ```
 
-**Combine two files on a shared key**
+**Combine two files.** `--on` names the column that both files share.
 
 ```bash
 ./data-authenticator join sample-data/patients.csv sample-data/visits.csv --on patient_id --ignore-case
@@ -118,15 +99,14 @@ WARNING: Keys are repeated in both files, so 1 left and 1 right record(s) appear
 Check only: the join would give 6 records. Add -o FILE to save it.
 ```
 
-> [!NOTE]
-> The warning is real: `P001` is in the patient file twice, so a normal join would count the cost of that visit twice without telling you.
+The warning is real: `P001` is in the patient file twice, so a normal join would count the cost of that visit twice without telling you.
 
 - Without `-o` it only checks. Add `-o joined.csv` to save the result.
-- Different key names: `--on customer=id` (left name first).
+- If the column has different names, write `--on customer=id` (first file, then second file).
 - `--type left` also keeps rows of the first file without a partner. The default is `inner`.
-- Empty keys never match. The report shows row numbers, never key values, but the joined file contains the real data.
+- The report shows only row numbers, but the joined file contains the real data.
 
-**Calculate values per group**
+**Calculate totals.** This example adds up the cost for each department.
 
 ```bash
 ./data-authenticator stats sample-data/visits.csv --group-by department --sum cost --avg cost
@@ -196,15 +176,12 @@ The tool never waits for input in a pipe or script. With `--json`, errors are JS
 | 1 | File error, missing column or wrong option |
 | 2 | `validate` found problems |
 
-**Token savings.** `validate --json --redact` on 10,000 synthetic rows, compared with reading the raw CSV:
+**Token savings.** Compared with reading the raw file (10,000 rows, about 174,000 tokens):
 
-| Rows with a problem | Raw CSV | All issues | With `--limit 50` |
-| --- | --- | --- | --- |
-| 1% | 174,605 tokens | 4,545 (97.3% less) | 2,449 (98.5% less) |
-| 10% | 174,318 tokens | 46,573 (73.2% less) | 2,411 (98.6% less) |
-| 30% | 173,610 tokens | 140,379 (19.1% less) | 2,430 (98.6% less) |
+- With `--limit 50`, the answer is about 98% smaller.
+- Without a limit, it is 97% smaller if 1% of the rows have a problem, but only 19% smaller if 30% do.
 
-On very dirty files the full list saves little, which is why `--limit` exists. Counted with OpenAI's `o200k_base` tokenizer; other models differ slightly. To repeat it: `cargo build --release`, `pip install tiktoken`, then `python3 scripts/token_benchmark.py`.
+Counted with OpenAI's `o200k_base` tokenizer; other models differ slightly. You can repeat the test with `scripts/token_benchmark.py`.
 
 ## Options
 
@@ -222,21 +199,17 @@ On very dirty files the full list saves little, which is why `--limit` exists. C
 
 `./data-authenticator help` lists everything.
 
-## Difficult real-world files
+## Difficult files
 
-All of these are covered by automated tests:
+The tool is tested with files that often cause trouble:
 
-| Situation | What the tool does |
-| --- | --- |
-| German Excel export (semicolons, umlauts, `16.10.2026`) | Reads it; `fix` writes UTF-8 and ISO dates |
-| Excel "Unicode text" or a `sep=;` line | Reads it |
-| File that mixes text encodings | Stops instead of damaging names |
-| Blank lines and line breaks inside cells | Row numbers still match the spreadsheet |
-| Row with too many values, e.g. `Weber, Anna` without quotes | One clear issue; `join` and `stats` refuse the file |
-| 200,000 rows | Exact counts, and the answer stays short |
-| Output name is the original or another CSV | Refuses, the file stays unchanged |
+- German Excel files with umlauts, semicolons and dates such as `16.10.2026`
+- Blank lines and line breaks inside a cell: row numbers still match your spreadsheet
+- Rows with too many values, such as `Weber, Anna` without quotes: you get one clear message
+- Files that mix text encodings: the tool stops instead of damaging names
+- Large files with 200,000 rows
 
-Run the tests with `cargo test`.
+It also refuses to overwrite your original file. Run all tests with `cargo test`.
 
 ## Pricing
 
@@ -252,10 +225,7 @@ The planned offers are not on sale yet, and their prices are targets. [Details o
 - Hiding IDs is **not** full anonymization.
 - The tool does not check whether medical information is clinically correct.
 
-> [!IMPORTANT]
-> This is a student prototype, not certified medical software. Use only fictional or properly authorized data.
-
-Built with Rust for **The Agentic OS** challenge.
+**This is a student prototype, not certified medical software.** Use only fictional or properly authorized data.
 
 ## License
 
