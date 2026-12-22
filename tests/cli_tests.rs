@@ -56,10 +56,7 @@ fn run(args: &[&str], stdin: Option<&str>) -> Run {
 const HEADER: &str = "patient_id,name,age,blood_group,date\n";
 
 fn temp_path(name: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
-        "da_cli_{}_{name}",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("da_cli_{}_{name}", std::process::id()))
 }
 
 #[test]
@@ -123,9 +120,7 @@ fn stdin_with_semicolon_delimiter_is_detected() {
 
 #[test]
 fn unique_key_id_and_date_allows_repeat_visits() {
-    let csv = format!(
-        "{HEADER}P1,Ann,30,A+,2020-01-01\nP1,Ann,30,A+,2020-02-01\n"
-    );
+    let csv = format!("{HEADER}P1,Ann,30,A+,2020-01-01\nP1,Ann,30,A+,2020-02-01\n");
 
     let default_mode = run(&["validate", "-", "--json"], Some(&csv));
     assert_eq!(default_mode.code, Some(2));
@@ -185,7 +180,13 @@ fn context_describes_non_interactive_behavior() {
 #[test]
 fn limit_caps_listed_issues_but_not_the_counts() {
     let result = run(
-        &["validate", "sample-data/patients.csv", "--json", "--limit", "2"],
+        &[
+            "validate",
+            "sample-data/patients.csv",
+            "--json",
+            "--limit",
+            "2",
+        ],
         None,
     );
 
@@ -195,7 +196,10 @@ fn limit_caps_listed_issues_but_not_the_counts() {
     assert!(result.stdout.contains("\"total_issues\":7"));
     assert_eq!(result.stdout.matches("\"fix_hint\"").count(), 2);
 
-    let bad = run(&["validate", "sample-data/patients.csv", "--limit", "x"], None);
+    let bad = run(
+        &["validate", "sample-data/patients.csv", "--limit", "x"],
+        None,
+    );
     assert_eq!(bad.code, Some(1));
 }
 

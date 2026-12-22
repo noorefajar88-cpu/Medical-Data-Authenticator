@@ -9,8 +9,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir()
-            .join(format!("da_table_{}_{name}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("da_table_{}_{name}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).expect("create test folder");
         Folder(path)
@@ -55,8 +54,14 @@ fn assert_contains(text: &str, parts: &[&str]) {
 
 fn shop(name: &str) -> Folder {
     let folder = Folder::new(name);
-    folder.write("customers.csv", "id,name,city\nC1,Ann,Berlin\nC2,Bob,Passau\nC3,Eve,Berlin\n");
-    folder.write("orders.csv", "order,customer,amount\n1,C1,10.50\n2,C1,4.50\n3,C2,20\n4,C9,99\n5,,7\n");
+    folder.write(
+        "customers.csv",
+        "id,name,city\nC1,Ann,Berlin\nC2,Bob,Passau\nC3,Eve,Berlin\n",
+    );
+    folder.write(
+        "orders.csv",
+        "order,customer,amount\n1,C1,10.50\n2,C1,4.50\n3,C2,20\n4,C9,99\n5,,7\n",
+    );
     folder
 }
 
@@ -89,7 +94,10 @@ fn missing_keys_never_match_each_other() {
     let folder = Folder::new("missing");
     folder.write("a.csv", "k,x\n,1\n");
     folder.write("b.csv", "k,y\n,2\n");
-    assert_contains(&folder.ok("join a.csv b.csv --on k --json"), &["\"output_records\":0"]);
+    assert_contains(
+        &folder.ok("join a.csv b.csv --on k --json"),
+        &["\"output_records\":0"],
+    );
 }
 
 #[test]
@@ -97,11 +105,17 @@ fn join_warns_when_sums_would_be_counted_twice() {
     let folder = Folder::new("double");
     folder.write("patients.csv", "id,age\nP1,30\nP1,30\nP2,40\n");
     folder.write("visits.csv", "id,cost\nP1,100\nP2,50\nP2,60\n");
-    assert_contains(&folder.ok("join patients.csv visits.csv --on id --json"), &["\"status\":\"warning\"", "twice"]);
+    assert_contains(
+        &folder.ok("join patients.csv visits.csv --on id --json"),
+        &["\"status\":\"warning\"", "twice"],
+    );
 
     // One patient with many visits is normal and gives no warning.
     folder.write("patients.csv", "id,age\nP1,30\nP2,40\n");
-    assert_contains(&folder.ok("join patients.csv visits.csv --on id --json"), &["\"status\":\"ok\""]);
+    assert_contains(
+        &folder.ok("join patients.csv visits.csv --on id --json"),
+        &["\"status\":\"ok\""],
+    );
 }
 
 #[test]
@@ -109,8 +123,14 @@ fn join_points_out_keys_that_differ_only_in_case() {
     let folder = Folder::new("case");
     folder.write("a.csv", "k,x\nP1,1\n");
     folder.write("b.csv", "K,y\np1,2\n");
-    assert_contains(&folder.ok("join a.csv b.csv --on k --json"), &["1 more left row(s) would match with --ignore-case"]);
-    assert_contains(&folder.ok("join a.csv b.csv --on k --ignore-case --json"), &["\"output_records\":1"]);
+    assert_contains(
+        &folder.ok("join a.csv b.csv --on k --json"),
+        &["1 more left row(s) would match with --ignore-case"],
+    );
+    assert_contains(
+        &folder.ok("join a.csv b.csv --on k --ignore-case --json"),
+        &["\"output_records\":1"],
+    );
 }
 
 #[test]
@@ -119,7 +139,10 @@ fn joined_columns_with_the_same_name_stay_separate() {
     folder.write("a.csv", "id,date,date_right\n1,a,b\n");
     folder.write("b.csv", "id,date\n1,c\n");
     folder.ok("join a.csv b.csv --on id -o out.csv");
-    assert_eq!(folder.read("out.csv"), "id,date,date_right,date_right_right\n1,a,b,c\n");
+    assert_eq!(
+        folder.read("out.csv"),
+        "id,date,date_right,date_right_right\n1,a,b,c\n"
+    );
 }
 
 #[test]
@@ -153,7 +176,9 @@ fn join_refuses_an_explosion_of_rows() {
 fn stats_calculates_groups_and_reports_what_it_left_out() {
     let folder = Folder::new("stats");
     folder.write("s.csv", "city,amount,day\nBerlin,0.1,2026-01-05\nBerlin,0.2,03.01.2026\nBerlin,abc,\nPassau,-5,2026-02-01\n,,2026-03-01\n");
-    let json = folder.ok("stats s.csv --group-by city --sum amount --avg amount --min amount,day --max day --json");
+    let json = folder.ok(
+        "stats s.csv --group-by city --sum amount --avg amount --min amount,day --max day --json",
+    );
 
     assert_contains(&json, &[
         "\"fields\":[\"city\",\"count\",\"sum_amount\",\"avg_amount\",\"min_amount\",\"min_day\",\"max_day\"]",
@@ -168,8 +193,14 @@ fn stats_calculates_groups_and_reports_what_it_left_out() {
 fn german_numbers_are_only_read_when_asked() {
     let folder = Folder::new("comma");
     folder.write("g.csv", "amount\n\"1.234,50\"\n\"0,50\"\n");
-    assert_contains(&folder.ok("stats g.csv --sum amount --json"), &["[2,null]", "\"not_usable\":2"]);
-    assert_contains(&folder.ok("stats g.csv --sum amount --decimal-comma --json"), &["[2,1235]", "\"skipped\":[]"]);
+    assert_contains(
+        &folder.ok("stats g.csv --sum amount --json"),
+        &["[2,null]", "\"not_usable\":2"],
+    );
+    assert_contains(
+        &folder.ok("stats g.csv --sum amount --decimal-comma --json"),
+        &["[2,1235]", "\"skipped\":[]"],
+    );
 }
 
 #[test]
@@ -180,8 +211,16 @@ fn stats_can_hide_group_values() {
     assert!(!json.contains("Ann") && !json.contains("Eve"));
 
     // A useless --hide or an unsupported --redact must not look successful.
-    assert_eq!(folder.run("stats customers.csv --group-by city --hide name").0, 1);
-    assert_eq!(folder.run("stats customers.csv --group-by name --redact").0, 1);
+    assert_eq!(
+        folder
+            .run("stats customers.csv --group-by city --hide name")
+            .0,
+        1
+    );
+    assert_eq!(
+        folder.run("stats customers.csv --group-by name --redact").0,
+        1
+    );
 }
 
 #[test]
@@ -192,7 +231,11 @@ fn stats_limits_the_answer_but_not_the_file() {
 
     let json = folder.ok("stats l.csv --group-by g --limit 5 -o out.csv --json");
     assert_contains(&json, &["\"groups\":200", "\"truncated\":true"]);
-    assert_eq!(json.matches("[\"g").count(), 6, "5 groups and the field list");
+    assert_eq!(
+        json.matches("[\"g").count(),
+        6,
+        "5 groups and the field list"
+    );
     assert_eq!(folder.read("out.csv").lines().count(), 201);
 }
 
@@ -211,7 +254,9 @@ fn profile_describes_a_file_without_showing_text() {
         "[\"when\",\"date\",0,3,0,\"2026-01-01\",\"2026-01-03\"]",
     ]);
     assert!(!json.contains("Ann"));
-    assert!(!folder.ok("profile p.csv --json --redact").contains("2026-01"));
+    assert!(!folder
+        .ok("profile p.csv --json --redact")
+        .contains("2026-01"));
 }
 
 #[test]
@@ -219,8 +264,14 @@ fn shifted_rows_are_refused_or_reported() {
     let folder = Folder::new("shifted");
     folder.write("s.csv", "patient_id,name,age,blood_group,date\nP1,Weber, Anna,30,A+,2020-01-01\n,,,,\nP2,Bob,30,A+,2020-01-01\n");
 
-    assert_contains(&folder.ok("profile s.csv --json"), &["\"misaligned_rows\":1"]);
-    assert_contains(&folder.run("stats s.csv --avg age --json").1, &["\"status\":\"error\"", "row 2"]);
+    assert_contains(
+        &folder.ok("profile s.csv --json"),
+        &["\"misaligned_rows\":1"],
+    );
+    assert_contains(
+        &folder.run("stats s.csv --avg age --json").1,
+        &["\"status\":\"error\"", "row 2"],
+    );
     assert_eq!(folder.run("join s.csv s.csv --on patient_id").0, 1);
 
     // One clear issue per bad row instead of several confusing ones.
@@ -235,8 +286,14 @@ fn shifted_rows_are_refused_or_reported() {
 #[test]
 fn excel_sep_line_is_not_a_row() {
     let folder = Folder::new("sep");
-    folder.write("e.csv", "sep=;\r\npatient_id;name;age;blood_group;date\r\nP1;Ann;999;A+;2020-01-01\r\n");
-    assert_contains(&folder.run("validate e.csv --json").1, &["\"total_issues\":1,", "\"row\":2,"]);
+    folder.write(
+        "e.csv",
+        "sep=;\r\npatient_id;name;age;blood_group;date\r\nP1;Ann;999;A+;2020-01-01\r\n",
+    );
+    assert_contains(
+        &folder.run("validate e.csv --json").1,
+        &["\"total_issues\":1,", "\"row\":2,"],
+    );
 }
 
 #[test]
@@ -255,5 +312,8 @@ fn errors_are_json_when_json_was_requested() {
         assert!(stderr.is_empty(), "{command}: {stderr}");
     }
 
-    assert_contains(&folder.run("stats orders.csv --sum price --json").1, &["Available columns: order, customer, amount"]);
+    assert_contains(
+        &folder.run("stats orders.csv --sum price --json").1,
+        &["Available columns: order, customer, amount"],
+    );
 }

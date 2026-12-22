@@ -27,6 +27,9 @@ pub struct Options {
     pub unique_key: UniqueKey,
     /// Allow `fix` to replace an output file that already exists.
     pub force: bool,
+    /// The user confirmed that the first line is a header, although it
+    /// looks like data.
+    pub has_header: bool,
 }
 
 impl Default for Options {
@@ -35,6 +38,7 @@ impl Default for Options {
             delimiter: None,
             unique_key: UniqueKey::Id,
             force: false,
+            has_header: false,
         }
     }
 }
@@ -74,9 +78,7 @@ pub fn detect_delimiter(data: &[u8]) -> u8 {
             continue;
         }
 
-        if let Some(position) =
-            candidates.iter().position(|candidate| *candidate == byte)
-        {
+        if let Some(position) = candidates.iter().position(|candidate| *candidate == byte) {
             counts[position] += 1;
         }
     }
@@ -94,37 +96,31 @@ pub fn detect_delimiter(data: &[u8]) -> u8 {
 
 /// Short, deterministic advice for one issue. Shared by the terminal table
 /// and the JSON output so both always say the same thing.
-pub fn fix_hint(field: &str, kind: IssueKind) -> &'static str {
-    match (field, kind) {
+pub fn fix_hint(issue: &Issue) -> &'static str {
+    if issue.fixable {
+        return "Run fix to convert it, or correct it in the source.";
+    }
+
+    match (issue.field.as_str(), issue.kind) {
         ("row", IssueKind::Missing) => "Delete the empty row.",
         ("row", _) => "Put quotes around values that contain the delimiter.",
-        (_, IssueKind::Missing) => {
-            "Check the original record; do not guess missing information."
-        }
+        (_, IssueKind::Missing) => "Check the original record; do not guess missing information.",
         ("patient_id", IssueKind::Duplicate) => {
             "Compare with the first occurrence and verify the identifier."
         }
-        ("patient_id", IssueKind::Invalid) => {
-            "Use 1-32 letters, numbers, hyphens or underscores."
-        }
-        ("age", IssueKind::Invalid) => {
-            "Check the source and enter a whole number from 0 to 130."
-        }
+        ("patient_id", IssueKind::Invalid) => "Use 1-32 letters, numbers, hyphens or underscores.",
+        ("age", IssueKind::Invalid) => "Check the source and enter a whole number from 0 to 130.",
         ("blood_group", IssueKind::Invalid) => {
             "Verify the source value against the accepted blood groups."
         }
-        ("date", IssueKind::Invalid) => {
-            "Verify the source and use a real YYYY-MM-DD date."
-        }
+        ("date", IssueKind::Invalid) => "Verify the source and use a real YYYY-MM-DD date.",
         _ => "Review the original record.",
     }
 }
 
-pub const REQUIRED_COLUMNS: [&str; 5] =
-    ["patient_id", "name", "age", "blood_group", "date"];
+pub const REQUIRED_COLUMNS: [&str; 5] = ["patient_id", "name", "age", "blood_group", "date"];
 
-const VALID_BLOOD_GROUPS: [&str; 8] =
-    ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+const VALID_BLOOD_GROUPS: [&str; 8] = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IssueKind {
@@ -151,6 +147,8 @@ pub struct Issue {
     pub field: String,
     pub message: String,
     pub kind: IssueKind,
+    /// The `fix` command can correct this value without guessing.
+    pub fixable: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -175,6 +173,28 @@ impl ValidationReport {
 
     pub fn flagged_records(&self) -> usize {
         self.total_records.saturating_sub(self.clean_records())
+    }
+
+    /// Add an issue and count it.
+    fn add(&mut self, row: usize, patient_id: &str, field: &str, kind: IssueKind, message: String) {
+        match kind {
+            IssueKind::Missing => self.missing_values += 1,
+            IssueKind::Invalid => self.invalid_values += 1,
+            IssueKind::Duplicate => self.duplicate_ids += 1,
+        }
+
+        self.issues.push(Issue {
+            row,
+            patient_id: if patient_id.is_empty() && kind == IssueKind::Missing {
+                "(Missing)".to_string()
+            } else {
+                patient_id.to_string()
+            },
+            field: field.to_string(),
+            message,
+            kind,
+            fixable: false,
+        });
     }
 
     pub fn summary(&self) -> String {
@@ -210,26 +230,49 @@ pub struct FixReport {
     pub dry_run: bool,
     /// Original encoding if the text was converted to UTF-8.
     pub converted_from: Option<&'static str>,
+    /// Cells that a spreadsheet would run as a formula. They are kept.
+    pub formula_cells: usize,
 }
 
-fn column_index(headers: &StringRecord, name: &str) -> Option<usize> {
+/// Column name without case, spaces, hyphens and underscores, so that
+/// `Patient ID` and `patient_id` are the same.
+fn simple_name(name: &str) -> String {
+    name.chars()
+        .filter(|character| character.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Positions of all columns with this name.
+fn matching_columns<'a>(headers: impl Iterator<Item = &'a str>, name: &str) -> Vec<usize> {
+    let wanted = simple_name(name);
+
     headers
-        .iter()
-        .position(|header| header.trim().eq_ignore_ascii_case(name))
+        .enumerate()
+        .filter(|(_, header)| {
+            header.trim().eq_ignore_ascii_case(name.trim())
+                || (!wanted.is_empty() && simple_name(header) == wanted)
+        })
+        .map(|(index, _)| index)
+        .collect()
 }
 
-fn required_column_indexes(
-    headers: &StringRecord,
-) -> Result<HashMap<String, usize>> {
+fn required_column_indexes(headers: &StringRecord) -> Result<HashMap<String, usize>> {
     let mut indexes = HashMap::new();
     let mut missing = Vec::new();
 
     for column in REQUIRED_COLUMNS {
-        match column_index(headers, column) {
-            Some(index) => {
-                indexes.insert(column.to_string(), index);
+        match matching_columns(headers.iter(), column).as_slice() {
+            [] => missing.push(column),
+            [index] => {
+                indexes.insert(column.to_string(), *index);
             }
-            None => missing.push(column),
+            _ => {
+                // Checking only one of them could hide wrong data.
+                return Err(format!(
+                    "Column '{column}' appears more than once. Rename or remove one of them."
+                ));
+            }
         }
     }
 
@@ -243,11 +286,7 @@ fn required_column_indexes(
     Ok(indexes)
 }
 
-fn value<'a>(
-    record: &'a StringRecord,
-    indexes: &HashMap<String, usize>,
-    field: &str,
-) -> &'a str {
+fn value<'a>(record: &'a StringRecord, indexes: &HashMap<String, usize>, field: &str) -> &'a str {
     indexes
         .get(field)
         .and_then(|index| record.get(*index))
@@ -261,9 +300,7 @@ pub fn is_valid_patient_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 32
         && id.chars().all(|character| {
-            character.is_ascii_alphanumeric()
-                || character == '-'
-                || character == '_'
+            character.is_ascii_alphanumeric() || character == '-' || character == '_'
         })
 }
 
@@ -286,8 +323,7 @@ pub fn days_in_month(year: i32, month: u32) -> Option<u32> {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => Some(31),
         4 | 6 | 9 | 11 => Some(30),
         2 => {
-            let leap_year =
-                year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+            let leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
 
             if leap_year {
                 Some(29)
@@ -337,11 +373,7 @@ pub fn is_valid_date(date: &str) -> bool {
 fn normalize_slash_date(date: &str) -> Option<String> {
     let parts: Vec<&str> = date.trim().split('/').collect();
 
-    if parts.len() != 3
-        || parts[0].len() != 4
-        || parts[1].len() != 2
-        || parts[2].len() != 2
-    {
+    if parts.len() != 3 || parts[0].len() != 4 || parts[1].len() != 2 || parts[2].len() != 2 {
         return None;
     }
 
@@ -400,9 +432,8 @@ fn read_all<R: Read>(mut reader: R, what: &str) -> Result<Vec<u8>> {
 /// Windows-1252 characters for the bytes 0x80 to 0x9F. All other bytes have
 /// the same number as their Unicode character.
 const WINDOWS_1252: [char; 32] = [
-    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ',
-    '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—',
-    '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}',
+    '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
 ];
 
 /// File content as UTF-8, plus what must be known to write it back.
@@ -420,11 +451,7 @@ struct DecodedText {
 const UTF8_BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
 
 impl DecodedText {
-    fn new(
-        mut data: Vec<u8>,
-        converted_from: Option<&'static str>,
-        had_bom: bool,
-    ) -> Self {
+    fn new(mut data: Vec<u8>, converted_from: Option<&'static str>, had_bom: bool) -> Self {
         let mut declared_delimiter = None;
 
         if data.len() >= 5 && data[..4].eq_ignore_ascii_case(b"sep=") {
@@ -469,7 +496,11 @@ fn decode_text(mut data: Vec<u8>) -> Result<DecodedText> {
     let big_endian = data.starts_with(&[0xFE, 0xFF]);
 
     if little_endian || big_endian {
-        let name = if little_endian { "UTF-16 LE" } else { "UTF-16 BE" };
+        let name = if little_endian {
+            "UTF-16 LE"
+        } else {
+            "UTF-16 BE"
+        };
 
         let units: Vec<u16> = data[2..]
             .chunks_exact(2)
@@ -500,14 +531,11 @@ fn decode_text(mut data: Vec<u8>) -> Result<DecodedText> {
 
     // If some special characters are valid UTF-8 and others are not, the file
     // mixes encodings. Converting it would damage the valid names.
-    let mixed = data
-        .utf8_chunks()
-        .any(|chunk| !chunk.valid().is_ascii());
+    let mixed = data.utf8_chunks().any(|chunk| !chunk.valid().is_ascii());
 
     if had_bom || mixed {
         return Err(
-            "The file mixes text encodings. Save it again as 'CSV UTF-8' and retry."
-                .to_string(),
+            "The file mixes text encodings. Save it again as 'CSV UTF-8' and retry.".to_string(),
         );
     }
 
@@ -519,7 +547,11 @@ fn decode_text(mut data: Vec<u8>) -> Result<DecodedText> {
         })
         .collect();
 
-    Ok(DecodedText::new(text.into_bytes(), Some("Windows-1252"), false))
+    Ok(DecodedText::new(
+        text.into_bytes(),
+        Some("Windows-1252"),
+        false,
+    ))
 }
 
 /// Spreadsheet row number of every non-empty line, header included.
@@ -574,32 +606,40 @@ fn spreadsheet_rows(data: &[u8], delimiter: u8) -> Vec<usize> {
     rows
 }
 
+/// The one place that decides how CSV data is read.
+fn csv_reader(data: &[u8], delimiter: u8) -> csv::Reader<&[u8]> {
+    ReaderBuilder::new()
+        .trim(Trim::None)
+        .flexible(true)
+        .delimiter(delimiter)
+        .from_reader(data)
+}
+
+/// Read a file, or stdin if the path is `-`.
+fn read_input(path: &str, what: &str) -> Result<Vec<u8>> {
+    if path == "-" {
+        read_all(std::io::stdin().lock(), what)
+    } else {
+        open_bytes(path, what)
+    }
+}
+
 fn open_bytes(path: &str, what: &str) -> Result<Vec<u8>> {
-    let file = File::open(path)
-        .map_err(|error| format!("Could not open {what} '{path}': {error}"))?;
+    let file =
+        File::open(path).map_err(|error| format!("Could not open {what} '{path}': {error}"))?;
 
     read_all(file, what)
 }
 
-pub fn count_records(path: &str) -> Result<usize> {
-    count_records_with(path, &Options::default())
-}
-
 pub fn count_records_with(path: &str, options: &Options) -> Result<usize> {
-    let decoded = decode_text(open_bytes(path, "CSV")?)?;
+    let decoded = decode_text(read_input(path, "CSV")?)?;
 
-    let mut reader = ReaderBuilder::new()
-        .trim(Trim::None)
-        .flexible(true)
-        .delimiter(decoded.delimiter(options))
-        .from_reader(decoded.data.as_slice());
+    let mut reader = csv_reader(&decoded.data, decoded.delimiter(options));
 
     let mut count = 0;
 
     for record in reader.records() {
-        record.map_err(|error| {
-            format!("Could not read CSV record: {error}")
-        })?;
+        record.map_err(|error| format!("Could not read CSV record: {error}"))?;
 
         count += 1;
     }
@@ -607,47 +647,27 @@ pub fn count_records_with(path: &str, options: &Options) -> Result<usize> {
     Ok(count)
 }
 
-pub fn analyze_csv(path: &str) -> Result<ValidationReport> {
-    analyze_csv_with(path, &Options::default())
-}
-
-pub fn analyze_csv_with(
-    path: &str,
-    options: &Options,
-) -> Result<ValidationReport> {
-    let data = open_bytes(path, "CSV")?;
+pub fn analyze_csv_with(path: &str, options: &Options) -> Result<ValidationReport> {
+    let data = read_input(path, "CSV")?;
 
     analyze_bytes(data, options)
 }
 
-pub fn analyze_reader<R: Read>(
-    reader: R,
-) -> Result<ValidationReport> {
-    analyze_reader_with(reader, &Options::default())
-}
-
-pub fn analyze_reader_with<R: Read>(
-    reader: R,
-    options: &Options,
-) -> Result<ValidationReport> {
+pub fn analyze_reader_with<R: Read>(reader: R, options: &Options) -> Result<ValidationReport> {
     let data = read_all(reader, "CSV input")?;
 
     analyze_bytes(data, options)
 }
 
-fn analyze_bytes(
-    data: Vec<u8>,
-    options: &Options,
-) -> Result<ValidationReport> {
+/// A column, the rule for its values, and the message if the rule fails.
+type Check = (&'static str, fn(&str) -> bool, &'static str);
+
+fn analyze_bytes(data: Vec<u8>, options: &Options) -> Result<ValidationReport> {
     let decoded = decode_text(data)?;
     let delimiter = decoded.delimiter(options);
     let data = decoded.data.as_slice();
 
-    let mut reader = ReaderBuilder::new()
-        .trim(Trim::None)
-        .flexible(true)
-        .delimiter(delimiter)
-        .from_reader(data);
+    let mut reader = csv_reader(data, delimiter);
 
     let headers = reader
         .headers()
@@ -662,13 +682,14 @@ fn analyze_bytes(
     let mut seen_keys: HashMap<String, usize> = HashMap::new();
 
     for (record_index, result) in reader.records().enumerate() {
-        let record = result
-            .map_err(|error| format!("Could not read CSV record: {error}"))?;
+        let record = result.map_err(|error| format!("Could not read CSV record: {error}"))?;
 
         report.total_records += 1;
 
-        let row_number =
-            rows.get(record_index + 1).copied().unwrap_or(record_index + 2);
+        let row_number = rows
+            .get(record_index + 1)
+            .copied()
+            .unwrap_or(record_index + 2);
         let patient_id = value(&record, &indexes, "patient_id");
 
         // Checking the single cells of these rows would only create several
@@ -689,134 +710,97 @@ fn analyze_bytes(
         };
 
         if let Some((kind, message)) = row_problem {
-            match kind {
-                IssueKind::Missing => report.missing_values += 1,
-                _ => report.invalid_values += 1,
-            }
-
-            report.issues.push(Issue {
-                row: row_number,
-                patient_id: if patient_id.is_empty() {
-                    "(Missing)".to_string()
-                } else {
-                    patient_id.to_string()
-                },
-                field: "row".to_string(),
-                message,
-                kind,
-            });
-
+            report.add(row_number, patient_id, "row", kind, message);
             continue;
+        }
+
+        for field in REQUIRED_COLUMNS {
+            if value(&record, &indexes, field).is_empty() {
+                report.add(
+                    row_number,
+                    patient_id,
+                    field,
+                    IssueKind::Missing,
+                    format!("Missing {field}"),
+                );
+            }
         }
 
         let date = value(&record, &indexes, "date");
 
-        for field in REQUIRED_COLUMNS {
-            if value(&record, &indexes, field).is_empty() {
-                report.missing_values += 1;
-
-                report.issues.push(Issue {
-                    row: row_number,
-                    patient_id: if patient_id.is_empty() {
-                        "(Missing)".to_string()
-                    } else {
-                        patient_id.to_string()
-                    },
-                    field: field.to_string(),
-                    message: format!("Missing {field}"),
-                    kind: IssueKind::Missing,
-                });
-            }
-        }
-
         if !patient_id.is_empty() {
             if !is_valid_patient_id(patient_id) {
-                report.invalid_values += 1;
-
-                report.issues.push(Issue {
-                    row: row_number,
-                    patient_id: patient_id.to_string(),
-                    field: "patient_id".to_string(),
-                    message:
-                        "Patient ID must use letters, numbers, hyphens or underscores"
-                            .to_string(),
-                    kind: IssueKind::Invalid,
-                });
+                report.add(
+                    row_number,
+                    patient_id,
+                    "patient_id",
+                    IssueKind::Invalid,
+                    "Patient ID must use letters, numbers, hyphens or underscores".to_string(),
+                );
             }
 
             let normalized_id = patient_id.to_ascii_uppercase();
 
-            let key = match options.unique_key {
-                UniqueKey::Id => normalized_id,
-                UniqueKey::IdAndDate => format!("{normalized_id}|{date}"),
+            let (key, what) = match options.unique_key {
+                UniqueKey::Id => (normalized_id, "Duplicate patient ID"),
+                UniqueKey::IdAndDate => (
+                    format!("{normalized_id}|{date}"),
+                    "Duplicate patient ID and date",
+                ),
             };
 
             if let Some(first_row) = seen_keys.get(&key) {
-                report.duplicate_ids += 1;
-
-                let what = match options.unique_key {
-                    UniqueKey::Id => "Duplicate patient ID",
-                    UniqueKey::IdAndDate => "Duplicate patient ID and date",
-                };
-
-                report.issues.push(Issue {
-                    row: row_number,
-                    patient_id: patient_id.to_string(),
-                    field: "patient_id".to_string(),
-                    message: format!(
-                        "{what} (first seen on row {first_row})"
-                    ),
-                    kind: IssueKind::Duplicate,
-                });
+                report.add(
+                    row_number,
+                    patient_id,
+                    "patient_id",
+                    IssueKind::Duplicate,
+                    format!("{what} (first seen on row {first_row})"),
+                );
             } else {
                 seen_keys.insert(key, row_number);
             }
         }
 
-        let age = value(&record, &indexes, "age");
+        // Empty values were already reported as missing.
+        let checks: [Check; 3] = [
+            (
+                "age",
+                is_valid_age,
+                "Age must be a whole number between 0 and 130",
+            ),
+            (
+                "blood_group",
+                is_valid_blood_group,
+                "Unrecognized blood group format",
+            ),
+            (
+                "date",
+                is_valid_date,
+                "Date must be a real calendar date in YYYY-MM-DD format",
+            ),
+        ];
 
-        if !age.is_empty() && !is_valid_age(age) {
-            report.invalid_values += 1;
+        for (field, is_valid, message) in checks {
+            let text = value(&record, &indexes, field);
 
-            report.issues.push(Issue {
-                row: row_number,
-                patient_id: patient_id.to_string(),
-                field: "age".to_string(),
-                message:
-                    "Age must be a whole number between 0 and 130"
-                        .to_string(),
-                kind: IssueKind::Invalid,
-            });
-        }
+            if text.is_empty() || is_valid(text) {
+                continue;
+            }
 
-        let blood_group = value(&record, &indexes, "blood_group");
+            report.add(
+                row_number,
+                patient_id,
+                field,
+                IssueKind::Invalid,
+                message.to_string(),
+            );
 
-        if !blood_group.is_empty()
-            && !is_valid_blood_group(blood_group)
-        {
-            report.invalid_values += 1;
-
-            report.issues.push(Issue {
-                row: row_number,
-                patient_id: patient_id.to_string(),
-                field: "blood_group".to_string(),
-                message: "Unrecognized blood group format".to_string(),
-                kind: IssueKind::Invalid,
-            });
-        }
-
-        if !date.is_empty() && !is_valid_date(date) {
-            report.invalid_values += 1;
-
-            report.issues.push(Issue {
-                row: row_number,
-                patient_id: patient_id.to_string(),
-                field: "date".to_string(),
-                message:
-                    "Date must be a real calendar date in YYYY-MM-DD format"
-                        .to_string(),
-                kind: IssueKind::Invalid,
-            });
+            if field == "date" && to_iso_date(text).is_some() {
+                if let Some(issue) = report.issues.last_mut() {
+                    issue.fixable = true;
+                }
+            }
         }
     }
 
@@ -874,15 +858,7 @@ pub fn escape_json(input: &str) -> String {
     escaped
 }
 
-pub fn report_to_json(
-    report: &ValidationReport,
-    elapsed_us: u128,
-    redact: bool,
-) -> String {
-    report_to_json_with(report, elapsed_us, redact, None)
-}
-
-/// Like `report_to_json`, but lists at most `limit` issues. The summary
+/// The result as JSON. It lists at most `limit` issues. The summary
 /// counts always cover the whole file, so an agent keeps the full picture
 /// while spending far fewer tokens on a very dirty file.
 pub fn report_to_json_with(
@@ -944,7 +920,7 @@ pub fn report_to_json_with(
             json.push(',');
         }
 
-        let fix_hint = fix_hint(&issue.field, issue.kind);
+        let fix_hint = fix_hint(issue);
 
         json.push_str(&format!(
             "{{\"row\":{},\"patient_id\":\"{}\",\
@@ -967,9 +943,8 @@ fn comparable_path(path: &str) -> Result<PathBuf> {
     let path = Path::new(path);
 
     if path.exists() {
-        return fs::canonicalize(path).map_err(|error| {
-            format!("Could not resolve path '{}': {error}", path.display())
-        });
+        return fs::canonicalize(path)
+            .map_err(|error| format!("Could not resolve path '{}': {error}", path.display()));
     }
 
     // A bare filename such as "out.csv" has an empty parent: use the
@@ -978,9 +953,9 @@ fn comparable_path(path: &str) -> Result<PathBuf> {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
     };
-    let filename = path.file_name().ok_or_else(|| {
-        format!("Invalid output path '{}'.", path.display())
-    })?;
+    let filename = path
+        .file_name()
+        .ok_or_else(|| format!("Invalid output path '{}'.", path.display()))?;
 
     let canonical_parent = fs::canonicalize(parent).map_err(|error| {
         format!(
@@ -998,20 +973,11 @@ pub fn ensure_different_files(input: &str, output: &str) -> Result<()> {
 
     if input_path == output_path {
         return Err(
-            "Input and output paths must be different; the original file is protected."
-                .to_string(),
+            "Input and output paths must be different; the original file is protected.".to_string(),
         );
     }
 
     Ok(())
-}
-
-pub fn fix_csv(
-    input: &str,
-    output: &str,
-    dry_run: bool,
-) -> Result<FixReport> {
-    fix_csv_with(input, output, dry_run, &Options::default())
 }
 
 pub fn fix_csv_with(
@@ -1020,22 +986,18 @@ pub fn fix_csv_with(
     dry_run: bool,
     options: &Options,
 ) -> Result<FixReport> {
-    ensure_different_files(input, output)?;
-
-    if !dry_run && !options.force && Path::new(output).exists() {
-        return Err(format!(
-            "Output file '{output}' already exists. Choose another name or add --force to replace it."
-        ));
+    if input != "-" {
+        ensure_different_files(input, output)?;
     }
 
-    let decoded = decode_text(open_bytes(input, "input CSV")?)?;
+    if !dry_run {
+        check_output(output, options.force)?;
+    }
+
+    let decoded = decode_text(read_input(input, "input CSV")?)?;
     let delimiter = decoded.delimiter(options);
 
-    let mut reader = ReaderBuilder::new()
-        .trim(Trim::None)
-        .flexible(true)
-        .delimiter(delimiter)
-        .from_reader(decoded.data.as_slice());
+    let mut reader = csv_reader(&decoded.data, delimiter);
 
     let headers = reader
         .headers()
@@ -1054,15 +1016,7 @@ pub fn fix_csv_with(
     let mut writer = if dry_run {
         None
     } else {
-        let mut output_file = File::create(output).map_err(|error| {
-            format!("Could not create output CSV '{output}': {error}")
-        })?;
-
-        if decoded.needs_bom() {
-            output_file.write_all(UTF8_BOM).map_err(|error| {
-                format!("Could not write output CSV '{output}': {error}")
-            })?;
-        }
+        let output_file = create_output(output, &[input], options.force, decoded.needs_bom())?;
 
         // Rows with too many values are copied as they are; `validate`
         // reports them.
@@ -1079,16 +1033,18 @@ pub fn fix_csv_with(
     };
 
     for result in reader.records() {
-        let record = result
-            .map_err(|error| format!("Could not read CSV record: {error}"))?;
+        let record = result.map_err(|error| format!("Could not read CSV record: {error}"))?;
 
         fix_report.records_processed += 1;
 
-        let mut cleaned: Vec<String> =
-            record.iter().map(str::to_string).collect();
+        let mut cleaned: Vec<String> = record.iter().map(str::to_string).collect();
 
         for field in cleaned.iter_mut() {
             let trimmed = field.trim().to_string();
+
+            if is_formula(&trimmed) {
+                fix_report.formula_cells += 1;
+            }
 
             if trimmed != *field {
                 fix_report.trimmed_fields += 1;
@@ -1111,8 +1067,8 @@ pub fn fix_csv_with(
 
         if let Some(index) = indexes.get("date").copied() {
             if let Some(current) = cleaned.get(index).cloned() {
-                let normalized = normalize_slash_date(&current)
-                    .or_else(|| normalize_dot_date(&current));
+                let normalized =
+                    normalize_slash_date(&current).or_else(|| normalize_dot_date(&current));
 
                 if let Some(normalized) = normalized {
                     if normalized != current {
@@ -1126,24 +1082,117 @@ pub fn fix_csv_with(
         if let Some(csv_writer) = writer.as_mut() {
             csv_writer
                 .write_record(&cleaned)
-                .map_err(|error| {
-                    format!("Could not write cleaned record: {error}")
-                })?;
+                .map_err(|error| format!("Could not write cleaned record: {error}"))?;
         }
     }
 
-    fix_report.total_changes =
-        fix_report.trimmed_fields
-            + fix_report.normalized_blood_groups
-            + fix_report.normalized_dates;
+    fix_report.total_changes = fix_report.trimmed_fields
+        + fix_report.normalized_blood_groups
+        + fix_report.normalized_dates;
 
-    if let Some(mut csv_writer) = writer {
-        csv_writer.flush().map_err(|error| {
-            format!("Could not finish writing output CSV: {error}")
-        })?;
+    if let Some(csv_writer) = writer {
+        finish_csv(csv_writer)?;
     }
 
     Ok(fix_report)
+}
+
+/// Marks the start of cells that a spreadsheet would run as a formula.
+fn is_formula(text: &str) -> bool {
+    let mut characters = text.trim().chars();
+
+    match characters.next() {
+        Some('=' | '@') => true,
+        Some('+' | '-') => characters.next().is_some_and(|next| next.is_alphabetic()),
+        _ => false,
+    }
+}
+
+/// An output file that appears only when it is complete.
+///
+/// The data goes to a temporary file, which `finish` renames. Existing data
+/// is never written over in place, so a second name (hard link) of the
+/// original stays intact, and an error leaves no incomplete file.
+struct SafeFile {
+    writer: std::io::BufWriter<File>,
+    /// `None` for special targets such as /dev/stdout, or when finished.
+    temporary: Option<PathBuf>,
+    target: PathBuf,
+}
+
+impl SafeFile {
+    fn create(target: &str) -> Result<Self> {
+        let failed = |error| format!("Could not create '{target}': {error}");
+        let path = Path::new(target);
+
+        if path.exists() && !path.is_file() {
+            return Ok(SafeFile {
+                writer: std::io::BufWriter::new(File::create(path).map_err(failed)?),
+                temporary: None,
+                target: path.to_path_buf(),
+            });
+        }
+
+        let name = path
+            .file_name()
+            .ok_or_else(|| format!("Invalid output path '{target}'."))?;
+        let temporary = path.with_file_name(format!(
+            ".{}.{}.tmp",
+            name.to_string_lossy(),
+            std::process::id()
+        ));
+
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .map_err(failed)?;
+
+        Ok(SafeFile {
+            writer: std::io::BufWriter::new(file),
+            temporary: Some(temporary),
+            target: path.to_path_buf(),
+        })
+    }
+
+    fn finish(mut self) -> Result<()> {
+        let failed = |error| format!("Could not write '{}': {error}", self.target.display());
+
+        self.writer.flush().map_err(failed)?;
+
+        if let Some(temporary) = &self.temporary {
+            fs::rename(temporary, &self.target).map_err(failed)?;
+        }
+
+        self.temporary = None;
+        Ok(())
+    }
+}
+
+impl Write for SafeFile {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.writer.write(data)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.writer.flush()
+    }
+}
+
+impl Drop for SafeFile {
+    fn drop(&mut self) {
+        if let Some(temporary) = &self.temporary {
+            let _ = fs::remove_file(temporary);
+        }
+    }
+}
+
+/// Finish a CSV file: write what is still buffered, then rename it.
+fn finish_csv(writer: csv::Writer<SafeFile>) -> Result<()> {
+    writer
+        .into_inner()
+        .map_err(|error| format!("Could not write the output: {error}"))?
+        .finish()
 }
 
 /// First words of every text report; used to recognize our own files.
@@ -1151,21 +1200,16 @@ const REPORT_TITLE: &str = "DATA AUTHENTICATOR - DATA QUALITY REPORT";
 
 /// Write the text report. An older report may be replaced, but any other
 /// existing file (for example a patient CSV) is protected.
-pub fn write_report(
-    report: &ValidationReport,
-    output: &str,
-) -> Result<()> {
+pub fn write_report(report: &ValidationReport, output: &str) -> Result<()> {
     if Path::new(output).is_file()
-        && !open_bytes(output, "existing file")?
-            .starts_with(REPORT_TITLE.as_bytes())
+        && !open_bytes(output, "existing file")?.starts_with(REPORT_TITLE.as_bytes())
     {
         return Err(format!(
             "'{output}' already exists and is not a report; it was not changed. Choose another name."
         ));
     }
 
-    let mut file = File::create(output)
-        .map_err(|error| format!("Could not create report '{output}': {error}"))?;
+    let mut file = SafeFile::create(output)?;
 
     writeln!(file, "{}", report.summary())
         .map_err(|error| format!("Could not write report: {error}"))?;
@@ -1174,23 +1218,19 @@ pub fn write_report(
         writeln!(file, "No issues found.")
             .map_err(|error| format!("Could not write report: {error}"))?;
     } else {
-        writeln!(file, "ISSUES")
-            .map_err(|error| format!("Could not write report: {error}"))?;
+        writeln!(file, "ISSUES").map_err(|error| format!("Could not write report: {error}"))?;
 
         for issue in &report.issues {
             writeln!(
                 file,
                 "Row {} | {} | {} | {}",
-                issue.row,
-                issue.patient_id,
-                issue.field,
-                issue.message
+                issue.row, issue.patient_id, issue.field, issue.message
             )
             .map_err(|error| format!("Could not write report: {error}"))?;
         }
     }
 
-    Ok(())
+    file.finish()
 }
 
 // ---------------------------------------------------------------------------
@@ -1214,13 +1254,7 @@ pub struct Table {
 impl Table {
     /// Read a CSV file, or stdin if the path is `-`.
     pub fn open(path: &str, options: &Options) -> Result<Table> {
-        let bytes = if path == "-" {
-            read_all(std::io::stdin().lock(), "CSV input")?
-        } else {
-            open_bytes(path, "CSV")?
-        };
-
-        Table::from_bytes(bytes, options)
+        Table::from_bytes(read_input(path, "CSV")?, options)
     }
 
     pub fn from_bytes(bytes: Vec<u8>, options: &Options) -> Result<Table> {
@@ -1228,10 +1262,7 @@ impl Table {
         let delimiter = decoded.delimiter(options);
         let line_rows = spreadsheet_rows(&decoded.data, delimiter);
 
-        let mut reader = ReaderBuilder::new()
-            .flexible(true)
-            .delimiter(delimiter)
-            .from_reader(decoded.data.as_slice());
+        let mut reader = csv_reader(&decoded.data, delimiter);
 
         let headers: Vec<String> = reader
             .headers()
@@ -1255,8 +1286,7 @@ impl Table {
         };
 
         for (index, result) in reader.records().enumerate() {
-            let record = result
-                .map_err(|error| format!("Could not read CSV record: {error}"))?;
+            let record = result.map_err(|error| format!("Could not read CSV record: {error}"))?;
             let row = line_rows.get(index + 1).copied().unwrap_or(index + 2);
 
             if is_empty_record(&record) {
@@ -1272,28 +1302,72 @@ impl Table {
             table.rows.push(row);
         }
 
+        if !options.has_header && table.first_line_looks_like_data() {
+            // Do not repeat the values: they may be a patient's data.
+            return Err(
+                "The first line looks like data, not like column names. Add a header line, or use --has-header if it is correct."
+                    .to_string(),
+            );
+        }
+
         Ok(table)
+    }
+
+    /// Without a header line, the first patient would be shown as column
+    /// names. Names alone cannot be recognized, but dates, blood groups,
+    /// numbers and codes such as P001 can.
+    fn first_line_looks_like_data(&self) -> bool {
+        self.headers.iter().enumerate().any(|(index, header)| {
+            // Years are common column names: 2024, 2025, ...
+            let is_year = header.len() == 4
+                && header
+                    .parse::<u16>()
+                    .is_ok_and(|year| (1900..=2100).contains(&year));
+
+            if header.is_empty() || is_year {
+                return false;
+            }
+
+            if to_iso_date(header).is_some()
+                || is_valid_blood_group(header)
+                || parse_number(header, false).is_some()
+                || parse_number(header, true).is_some()
+            {
+                return true;
+            }
+
+            // A code with the same shape as every value below it.
+            header.contains(|character: char| character.is_ascii_digit())
+                && !self.records.is_empty()
+                && self
+                    .records
+                    .iter()
+                    .all(|record| value_shape(cell(record, index)) == value_shape(header))
+        })
     }
 
     /// Position of a column, ignoring upper and lower case.
     pub fn column(&self, name: &str) -> Result<usize> {
         let name = name.trim();
-        let mut found = self
-            .headers
-            .iter()
-            .enumerate()
-            .filter(|(_, header)| header.eq_ignore_ascii_case(name))
-            .map(|(index, _)| index);
 
-        match (found.next(), found.next()) {
-            (Some(index), None) => Ok(index),
-            (Some(_), Some(_)) => {
-                Err(format!("Column '{name}' appears more than once."))
-            }
-            _ => Err(format!(
+        // An exact name wins over a similar one.
+        let exact: Vec<usize> = (0..self.headers.len())
+            .filter(|&at| self.headers[at].eq_ignore_ascii_case(name))
+            .collect();
+
+        let found = if exact.is_empty() {
+            matching_columns(self.headers.iter().map(String::as_str), name)
+        } else {
+            exact
+        };
+
+        match found.as_slice() {
+            [index] => Ok(*index),
+            [] => Err(format!(
                 "Column '{name}' not found. Available columns: {}",
                 self.headers.join(", ")
             )),
+            _ => Err(format!("Column '{name}' appears more than once.")),
         }
     }
 
@@ -1311,6 +1385,17 @@ impl Table {
     }
 }
 
+/// Letters become `a` and digits `9`: P001 and P002 have the same shape.
+fn value_shape(text: &str) -> String {
+    text.chars()
+        .map(|character| match character {
+            _ if character.is_ascii_digit() => '9',
+            _ if character.is_alphabetic() => 'a',
+            _ => character,
+        })
+        .collect()
+}
+
 fn cell(record: &StringRecord, index: usize) -> &str {
     record.get(index).unwrap_or("").trim()
 }
@@ -1320,7 +1405,10 @@ fn is_empty_record(record: &StringRecord) -> bool {
 }
 
 fn has_extra_values(record: &StringRecord, columns: usize) -> bool {
-    record.iter().skip(columns).any(|value| !value.trim().is_empty())
+    record
+        .iter()
+        .skip(columns)
+        .any(|value| !value.trim().is_empty())
 }
 
 /// Read a number such as `12`, `-3.5` or, with `decimal_comma`, `1.234,50`.
@@ -1336,17 +1424,13 @@ pub fn parse_number(text: &str, decimal_comma: bool) -> Option<f64> {
         None => (unsigned, None),
     };
 
-    let digits = |part: &str| {
-        !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())
-    };
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
 
     // German thousands separators: 1.234.567
     let whole = if decimal_comma && whole.contains('.') {
         let groups: Vec<&str> = whole.split('.').collect();
 
-        if !(1..=3).contains(&groups[0].len())
-            || groups[1..].iter().any(|group| group.len() != 3)
-        {
+        if !(1..=3).contains(&groups[0].len()) || groups[1..].iter().any(|group| group.len() != 3) {
             return None;
         }
 
@@ -1367,12 +1451,23 @@ pub fn parse_number(text: &str, decimal_comma: bool) -> Option<f64> {
 
     let number: f64 = format!("{whole}.{fraction}").parse().ok()?;
 
-    Some(if text.starts_with('-') { -number } else { number })
+    Some(if text.starts_with('-') {
+        -number
+    } else {
+        number
+    })
 }
 
-/// Print a number with at most 6 decimals and without trailing zeros.
+/// Print a number with at most 6 decimals and without trailing zeros. Very
+/// small numbers get more decimals, so that they are not shown as 0.
 pub fn format_number(number: f64) -> String {
-    let text = format!("{number:.6}");
+    let decimals = if number != 0.0 && number.abs() < 0.001 {
+        (5 - number.abs().log10().floor() as i32).clamp(6, 30) as usize
+    } else {
+        6
+    };
+
+    let text = format!("{number:.decimals$}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
 
     if text == "-0" { "0" } else { text }.to_string()
@@ -1387,27 +1482,26 @@ fn to_iso_date(text: &str) -> Option<String> {
     normalize_slash_date(text).or_else(|| normalize_dot_date(text))
 }
 
-/// Create an output file. The inputs are always protected, other existing
-/// files unless `force` is set.
-fn create_output(
-    path: &str,
-    inputs: &[&str],
-    force: bool,
-    needs_bom: bool,
-) -> Result<std::io::BufWriter<File>> {
-    for input in inputs.iter().filter(|input| **input != "-") {
-        ensure_different_files(input, path)?;
-    }
-
+fn check_output(path: &str, force: bool) -> Result<()> {
     if !force && Path::new(path).exists() {
         return Err(format!(
             "Output file '{path}' already exists. Choose another name or add --force to replace it."
         ));
     }
 
-    let file = File::create(path)
-        .map_err(|error| format!("Could not create '{path}': {error}"))?;
-    let mut writer = std::io::BufWriter::new(file);
+    Ok(())
+}
+
+/// Create an output file. The inputs are always protected, other existing
+/// files unless `force` is set.
+fn create_output(path: &str, inputs: &[&str], force: bool, needs_bom: bool) -> Result<SafeFile> {
+    for input in inputs.iter().filter(|input| **input != "-") {
+        ensure_different_files(input, path)?;
+    }
+
+    check_output(path, force)?;
+
+    let mut writer = SafeFile::create(path)?;
 
     if needs_bom {
         writer
@@ -1428,9 +1522,7 @@ fn json_list<T>(items: &[T], to_json: impl Fn(&T) -> String) -> String {
 }
 
 fn json_start(status: &str) -> String {
-    format!(
-        "{{\"tool\":\"data-authenticator\",\"version\":\"{VERSION}\",\"status\":\"{status}\""
-    )
+    format!("{{\"tool\":\"data-authenticator\",\"version\":\"{VERSION}\",\"status\":\"{status}\"")
 }
 
 /// An error an agent can read with the same JSON parser as every result.
@@ -1461,11 +1553,7 @@ pub fn profile_table(table: &Table, decimal_comma: bool) -> Vec<ColumnProfile> {
         .collect()
 }
 
-fn profile_column(
-    table: &Table,
-    index: usize,
-    decimal_comma: bool,
-) -> ColumnProfile {
+fn profile_column(table: &Table, index: usize, decimal_comma: bool) -> ColumnProfile {
     let values: Vec<&str> = table
         .records
         .iter()
@@ -1496,9 +1584,7 @@ fn profile_column(
 
     // Codes such as 007 or the postcode 01067 are text, not numbers.
     let has_codes = values.iter().any(|value| {
-        value.len() > 1
-            && value.starts_with('0')
-            && value.bytes().all(|byte| byte.is_ascii_digit())
+        value.len() > 1 && value.starts_with('0') && value.bytes().all(|byte| byte.is_ascii_digit())
     });
 
     if enough(numbers.len()) && !has_codes {
@@ -1513,8 +1599,10 @@ fn profile_column(
         return profile;
     }
 
-    let dates: Vec<String> =
-        values.iter().filter_map(|value| to_iso_date(value)).collect();
+    let dates: Vec<String> = values
+        .iter()
+        .filter_map(|value| to_iso_date(value))
+        .collect();
 
     if enough(dates.len()) {
         profile.kind = "date";
@@ -1530,9 +1618,7 @@ fn profile_column(
 pub fn key_candidates(table: &Table, columns: &[ColumnProfile]) -> Vec<String> {
     columns
         .iter()
-        .filter(|column| {
-            column.distinct > 0 && column.distinct == table.records.len()
-        })
+        .filter(|column| column.distinct > 0 && column.distinct == table.records.len())
         .map(|column| column.name.clone())
         .collect()
 }
@@ -1546,11 +1632,7 @@ pub fn delimiter_name(delimiter: u8) -> &'static str {
     }
 }
 
-pub fn profile_to_json(
-    table: &Table,
-    columns: &[ColumnProfile],
-    redact: bool,
-) -> String {
+pub fn profile_to_json(table: &Table, columns: &[ColumnProfile], redact: bool) -> String {
     // Naming the fields once and listing plain arrays costs fewer tokens
     // than repeating every field name for every column.
     let rows = json_list(columns, |column| {
@@ -1630,11 +1712,7 @@ fn join_key(record: &StringRecord, index: usize, ignore_case: bool) -> String {
 
 /// Positions of the records for each key. Rows without a key are left out:
 /// two missing keys are not the same person.
-fn index_by_key(
-    table: &Table,
-    column: usize,
-    ignore_case: bool,
-) -> HashMap<String, Vec<usize>> {
+fn index_by_key(table: &Table, column: usize, ignore_case: bool) -> HashMap<String, Vec<usize>> {
     let mut index: HashMap<String, Vec<usize>> = HashMap::new();
 
     for (position, record) in table.records.iter().enumerate() {
@@ -1674,13 +1752,12 @@ fn unmatched(
 }
 
 /// Compare the keys of two tables without writing anything.
-pub fn check_join(
-    left: &Table,
-    right: &Table,
-    options: &JoinOptions,
-) -> Result<JoinReport> {
-    left.require_aligned().map_err(|error| format!("Left file: {error}"))?;
-    right.require_aligned().map_err(|error| format!("Right file: {error}"))?;
+pub fn check_join(left: &Table, right: &Table, options: &JoinOptions) -> Result<JoinReport> {
+    left.require_aligned()
+        .map_err(|error| format!("Left file: {error}"))?;
+    right
+        .require_aligned()
+        .map_err(|error| format!("Right file: {error}"))?;
 
     let left_column = left
         .column(options.left_key)
@@ -1705,12 +1782,8 @@ pub fn check_join(
         right_matched: right.records.len() - right_unmatched_rows.len(),
         left_missing_keys,
         right_missing_keys,
-        left_duplicate_keys: left.records.len()
-            - left_missing_keys
-            - left_index.len(),
-        right_duplicate_keys: right.records.len()
-            - right_missing_keys
-            - right_index.len(),
+        left_duplicate_keys: left.records.len() - left_missing_keys - left_index.len(),
+        right_duplicate_keys: right.records.len() - right_missing_keys - right_index.len(),
         ..JoinReport::default()
     };
 
@@ -1746,8 +1819,7 @@ pub fn check_join(
     if !ignore_case {
         // Would P001 and p001 have matched?
         let relaxed = index_by_key(right, right_column, true);
-        let (still_unmatched, _) =
-            unmatched(left, left_column, &relaxed, true);
+        let (still_unmatched, _) = unmatched(left, left_column, &relaxed, true);
         let more = left_unmatched_rows.len() - still_unmatched.len();
 
         if more > 0 {
@@ -1758,10 +1830,9 @@ pub fn check_join(
     }
 
     if report.left_matched == 0 {
-        report.warnings.push(
-            "No keys match. Check that --on names the right columns."
-                .to_string(),
-        );
+        report
+            .warnings
+            .push("No keys match. Check that --on names the right columns.".to_string());
     }
 
     if repeated_in_both > 0 && report.output_records > MAX_MANY_TO_MANY_ROWS {
@@ -1837,8 +1908,7 @@ pub fn write_join(
 
         for partner in partners {
             // Short rows are filled up so that columns never shift.
-            let left_cells =
-                (0..left.headers.len()).map(|at| record.get(at).unwrap_or(""));
+            let left_cells = (0..left.headers.len()).map(|at| record.get(at).unwrap_or(""));
             let right_cells = (0..right.headers.len())
                 .filter(|&at| at != right_key)
                 .map(|at| partner.get(at).unwrap_or(""));
@@ -1849,33 +1919,28 @@ pub fn write_join(
         }
     }
 
-    writer
-        .flush()
-        .map_err(|error| format!("Could not write '{output}': {error}"))
+    finish_csv(writer)
 }
 
-pub fn join_to_json(
-    report: &JoinReport,
-    output: Option<&str>,
-    limit: usize,
-) -> String {
-    let side = |records: usize,
-                matched: usize,
-                unmatched: &[usize],
-                missing: usize,
-                duplicates: usize| {
-        let shown = &unmatched[..limit.min(unmatched.len())];
+pub fn join_to_json(report: &JoinReport, output: Option<&str>, limit: usize) -> String {
+    let side =
+        |records: usize, matched: usize, unmatched: &[usize], missing: usize, duplicates: usize| {
+            let shown = &unmatched[..limit.min(unmatched.len())];
 
-        format!(
-            "{{\"records\":{records},\"matched\":{matched},\"unmatched\":{},\
+            format!(
+                "{{\"records\":{records},\"matched\":{matched},\"unmatched\":{},\
              \"missing_keys\":{missing},\"duplicate_keys\":{duplicates},\
              \"unmatched_rows\":{}}}",
-            unmatched.len(),
-            json_list(shown, usize::to_string)
-        )
-    };
+                unmatched.len(),
+                json_list(shown, usize::to_string)
+            )
+        };
 
-    let status = if report.warnings.is_empty() { "ok" } else { "warning" };
+    let status = if report.warnings.is_empty() {
+        "ok"
+    } else {
+        "warning"
+    };
 
     format!(
         "{},\"output\":{},\"output_records\":{},\"left\":{},\"right\":{},\"warnings\":{}}}",
@@ -2016,11 +2081,21 @@ impl Totals {
             return date.clone().map_or(StatValue::None, StatValue::Date);
         }
 
+        // 0.1 + 0.2 - 0.3 leaves a tiny rounding error in every computer.
+        let largest = self
+            .min
+            .unwrap_or(0.0)
+            .abs()
+            .max(self.max.unwrap_or(0.0).abs());
+        let sum = if self.sum.abs() < largest * 1e-12 {
+            0.0
+        } else {
+            self.sum
+        };
+
         let number = match calculation {
-            Calculation::Sum if self.count > 0 => Some(self.sum),
-            Calculation::Avg if self.count > 0 => {
-                Some(self.sum / self.count as f64)
-            }
+            Calculation::Sum if self.count > 0 => Some(sum),
+            Calculation::Avg if self.count > 0 => Some(sum / self.count as f64),
             Calculation::Min => self.min,
             Calculation::Max => self.max,
             _ => None,
@@ -2030,10 +2105,7 @@ impl Totals {
     }
 }
 
-pub fn calculate_stats(
-    table: &Table,
-    options: &StatsOptions,
-) -> Result<StatsReport> {
+pub fn calculate_stats(table: &Table, options: &StatsOptions) -> Result<StatsReport> {
     table.require_aligned()?;
 
     let group_columns = options
@@ -2063,8 +2135,7 @@ pub fn calculate_stats(
         let kind = profile_column(table, column, options.decimal_comma).kind;
 
         // First and last date are useful; a sum of dates is not.
-        let is_date = kind == "date"
-            && matches!(calculation, Calculation::Min | Calculation::Max);
+        let is_date = kind == "date" && matches!(calculation, Calculation::Min | Calculation::Max);
 
         calculations.push((*calculation, column, is_date));
     }
@@ -2087,17 +2158,14 @@ pub fn calculate_stats(
 
         *count += 1;
 
-        for (totals, (_, column, is_date)) in totals.iter_mut().zip(&calculations)
-        {
+        for (totals, (_, column, is_date)) in totals.iter_mut().zip(&calculations) {
             let value = cell(record, *column);
 
             if *is_date {
                 if let Some(date) = to_iso_date(value) {
                     totals.add_date(date);
                 }
-            } else if let Some(number) =
-                parse_number(value, options.decimal_comma)
-            {
+            } else if let Some(number) = parse_number(value, options.decimal_comma) {
                 totals.add_number(number);
             }
         }
@@ -2123,8 +2191,7 @@ pub fn calculate_stats(
             if value.is_empty() {
                 entry.missing += 1;
             } else if (*is_date && to_iso_date(value).is_none())
-                || (!*is_date
-                    && parse_number(value, options.decimal_comma).is_none())
+                || (!*is_date && parse_number(value, options.decimal_comma).is_none())
             {
                 entry.not_usable += 1;
             }
@@ -2163,13 +2230,11 @@ pub fn calculate_stats(
         .map(|(mut key, (count, totals))| {
             for (value, column) in key.iter_mut().zip(&group_columns) {
                 if hidden.contains(column) && value != "(missing)" {
-                    let label = labels
-                        .entry((*column, value.clone()))
-                        .or_insert_with(|| {
-                            let number = label_counts.entry(*column).or_insert(0);
-                            *number += 1;
-                            format!("{}#{number}", table.headers[*column])
-                        });
+                    let label = labels.entry((*column, value.clone())).or_insert_with(|| {
+                        let number = label_counts.entry(*column).or_insert(0);
+                        *number += 1;
+                        format!("{}#{number}", table.headers[*column])
+                    });
 
                     *value = label.clone();
                 }
@@ -2177,9 +2242,7 @@ pub fn calculate_stats(
 
             let mut values = vec![StatValue::Count(count)];
 
-            for (totals, (calculation, _, is_date)) in
-                totals.iter().zip(&calculations)
-            {
+            for (totals, (calculation, _, is_date)) in totals.iter().zip(&calculations) {
                 values.push(totals.result(*calculation, *is_date));
             }
 
@@ -2214,9 +2277,7 @@ pub fn write_stats(
 
     for (key, values) in &report.groups {
         let values = values.iter().map(|value| match value {
-            StatValue::Number(_) if options.decimal_comma => {
-                value.to_text().replace('.', ",")
-            }
+            StatValue::Number(_) if options.decimal_comma => value.to_text().replace('.', ","),
             _ => value.to_text(),
         });
 
@@ -2225,16 +2286,10 @@ pub fn write_stats(
             .map_err(failed)?;
     }
 
-    writer
-        .flush()
-        .map_err(|error| format!("Could not write '{output}': {error}"))
+    finish_csv(writer)
 }
 
-pub fn stats_to_json(
-    report: &StatsReport,
-    output: Option<&str>,
-    limit: usize,
-) -> String {
+pub fn stats_to_json(report: &StatsReport, output: Option<&str>, limit: usize) -> String {
     let shown = &report.groups[..limit.min(report.groups.len())];
 
     let rows = json_list(shown, |(key, values)| {
@@ -2271,6 +2326,18 @@ pub fn stats_to_json(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn analyze_reader(data: &[u8]) -> Result<ValidationReport> {
+        analyze_reader_with(data, &Options::default())
+    }
+
+    fn fix_csv(input: &str, output: &str, dry_run: bool) -> Result<FixReport> {
+        fix_csv_with(input, output, dry_run, &Options::default())
+    }
+
+    fn report_to_json(report: &ValidationReport, elapsed_us: u128, redact: bool) -> String {
+        report_to_json_with(report, elapsed_us, redact, None)
+    }
 
     fn sample_csv() -> &'static str {
         concat!(
@@ -2327,8 +2394,7 @@ mod tests {
 
     #[test]
     fn analyzes_in_memory_csv() {
-        let report = analyze_reader(sample_csv().as_bytes())
-            .expect("CSV analysis should work");
+        let report = analyze_reader(sample_csv().as_bytes()).expect("CSV analysis should work");
 
         assert_eq!(report.total_records, 3);
         assert_eq!(report.duplicate_ids, 1);
@@ -2344,15 +2410,9 @@ mod tests {
         let result = analyze_reader(csv_data.as_bytes());
 
         assert!(result.is_err());
-        assert!(
-            result
-                .err()
-                .unwrap_or_default()
-                .contains("blood_group")
-        );
+        assert!(result.err().unwrap_or_default().contains("blood_group"));
     }
 
-    
     #[test]
     fn redacts_identifiers_deterministically() {
         let csv_data = concat!(
@@ -2363,8 +2423,7 @@ mod tests {
             "P002,Chris,25,A+,2020-01-01\n"
         );
 
-        let report = analyze_reader(csv_data.as_bytes())
-            .expect("CSV analysis should work");
+        let report = analyze_reader(csv_data.as_bytes()).expect("CSV analysis should work");
 
         let redacted = redact_report(&report);
 
@@ -2373,21 +2432,16 @@ mod tests {
         assert_eq!(redacted.issues[1].patient_id, "ID#2");
     }
 
-
     #[test]
     fn json_escaping_handles_special_characters() {
         let escaped = escape_json("hello \"world\"\nnext\\line\tend");
 
-        assert_eq!(
-            escaped,
-            "hello \\\"world\\\"\\nnext\\\\line\\tend"
-        );
+        assert_eq!(escaped, "hello \\\"world\\\"\\nnext\\\\line\\tend");
     }
 
     #[test]
     fn json_output_contains_expected_fields() {
-        let report = analyze_reader(sample_csv().as_bytes())
-            .expect("CSV analysis should work");
+        let report = analyze_reader(sample_csv().as_bytes()).expect("CSV analysis should work");
 
         let json = report_to_json(&report, 100, true);
 
@@ -2397,13 +2451,10 @@ mod tests {
         assert!(json.contains("\"issues\":["));
     }
 
-    
     #[test]
     fn fix_csv_normalizes_safe_formatting() {
-        let base = std::env::temp_dir().join(format!(
-            "data_authenticator_fix_{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("data_authenticator_fix_{}", std::process::id()));
 
         let input = base.with_extension("input.csv");
         let output = base.with_extension("output.csv");
@@ -2427,15 +2478,13 @@ mod tests {
         assert_eq!(report.normalized_dates, 1);
         assert_eq!(report.total_changes, 5);
 
-        let fixed = fs::read_to_string(&output)
-            .expect("read fixed CSV");
+        let fixed = fs::read_to_string(&output).expect("read fixed CSV");
 
         assert!(fixed.contains("P001,Alex,25,A+,2024-02-29"));
 
         let _ = fs::remove_file(input);
         let _ = fs::remove_file(output);
     }
-
 
     #[test]
     fn fix_csv_rejects_same_file() {
@@ -2444,11 +2493,7 @@ mod tests {
             std::process::id()
         ));
 
-        fs::write(
-            &path,
-            "patient_id,name,age,blood_group,date\n",
-        )
-        .expect("write test CSV");
+        fs::write(&path, "patient_id,name,age,blood_group,date\n").expect("write test CSV");
 
         let path_string = path.to_string_lossy().to_string();
 
@@ -2461,10 +2506,8 @@ mod tests {
 
     #[test]
     fn dry_run_does_not_create_output() {
-        let base = std::env::temp_dir().join(format!(
-            "data_authenticator_dry_{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("data_authenticator_dry_{}", std::process::id()));
 
         let input = base.with_extension("input.csv");
         let output = base.with_extension("output.csv");
@@ -2528,8 +2571,7 @@ mod tests {
             ..Options::default()
         };
 
-        let by_date =
-            analyze_reader_with(csv.as_bytes(), &options).expect("analysis");
+        let by_date = analyze_reader_with(csv.as_bytes(), &options).expect("analysis");
 
         assert_eq!(by_date.duplicate_ids, 1);
         assert_eq!(by_date.issues[0].row, 4);
@@ -2556,10 +2598,8 @@ mod tests {
 
     #[test]
     fn fix_keeps_the_semicolon_delimiter() {
-        let base = std::env::temp_dir().join(format!(
-            "data_authenticator_semi_{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("data_authenticator_semi_{}", std::process::id()));
 
         let input = base.with_extension("input.csv");
         let output = base.with_extension("output.csv");

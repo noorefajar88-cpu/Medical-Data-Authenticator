@@ -1,5 +1,7 @@
 # Medical Data Authenticator
 
+**An offline CSV checker for people and AI agents.**
+
 A simple command-line tool built with Rust to check healthcare CSV files for common data-quality problems. It can also describe, join and summarize any other CSV file.
 
 🌐 **Product Website:** [Visit Medical Data Authenticator](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/)
@@ -49,7 +51,7 @@ cargo build --release
 cargo run -- --version
 ```
 
-If it worked, you see `data-authenticator 0.4.0`.
+If it worked, you see `data-authenticator 0.4.1`.
 
 ### Option B: Use a pre-built binary (no Rust needed)
 
@@ -69,7 +71,7 @@ chmod +x ./linux-x86_64
 ./linux-x86_64 validate sample-data/patients.csv
 ```
 
-**macOS (Apple Silicon):**
+**macOS (Apple Silicon; on Intel Macs use Option A):**
 
 ```bash
 chmod +x ./macos-aarch64
@@ -144,6 +146,7 @@ Creates a separate, cleaned copy. The original file is not changed. `fix` does t
 | Extra spaces, e.g. `" P101 "` | Yes, trimmed |
 | Blood group written `o+` | Yes, becomes `O+` |
 | Date written `2026/10/16` or `16.10.2026` | Yes, becomes `2026-10-16` |
+| Cells that Excel may run as a formula, e.g. `=1+1` | No, they are counted in the report |
 | Missing, impossible or duplicate values | No, a person must check the source record |
 
 The tool never guesses medical information, because an invented value in a patient record could be harmful.
@@ -160,7 +163,7 @@ To fix a problem when the IDs are hidden, use the row number. Open your original
 
 ### Work with any CSV file: `profile`, `join` and `stats`
 
-These three commands work with every CSV file, not only patient files.
+These three commands do not need the patient columns. They read files separated by commas, semicolons, tabs or `|`.
 
 **Describe a file:**
 
@@ -169,6 +172,8 @@ cargo run -- profile sample-data/visits.csv
 ```
 
 Shows the type, missing values and range of each column. Text values such as names are never shown.
+
+The first line must contain the column names. If it looks like patient data, for example because it contains a date, the command stops and shows nothing. If the header is correct anyway, add `--has-header`. A first line that contains only words cannot be recognized, so make sure your file has a header.
 
 **Join two files:**
 
@@ -232,6 +237,7 @@ cargo run -q -- validate sample-data/patients.csv --json --redact --limit 50
 | `--limit N` | validate, join, stats | List only the first N entries; counts still cover the whole file |
 | `--unique id+date` | validate, report | Allow repeat visits of the same patient |
 | `--delimiter D` | all that read a file | `,` `;` `tab` or `pipe`; default is auto-detect |
+| `--has-header` | profile, join, stats | Accept a header line that looks like data |
 | `--dry-run` | fix, clean | Preview changes without writing a file |
 | `--force` | fix, clean, join, stats | Replace an existing output file, but never the original |
 | `-o FILE` | join, stats | Save the result as CSV |
@@ -244,7 +250,7 @@ cargo run -q -- validate sample-data/patients.csv --json --redact --limit 50
 
 ## 6. Prepare Your CSV File
 
-`profile`, `join`, `stats` and `import` accept any columns. `validate`, `clean` and `report` need these five:
+`profile`, `join`, `stats` and `import` accept any columns. `validate`, `clean` and `report` need these five. Spelling such as `Patient ID` also works:
 
 | Column | Rule |
 | --- | --- |
@@ -252,7 +258,7 @@ cargo run -q -- validate sample-data/patients.csv --json --redact --limit 50
 | name | Must not be empty |
 | age | Whole number from 0 to 130 |
 | blood_group | A+, A-, B+, B-, AB+, AB-, O+ or O- |
-| date | Real date in the format YYYY-MM-DD |
+| date | Real date in the format YYYY-MM-DD; future dates are allowed |
 
 Example:
 
@@ -268,12 +274,14 @@ P002,John Smith,45,O-,2026-10-13
 cargo test
 ```
 
-Runs 57 automated tests. They also cover difficult real-world files:
+Runs 66 automated tests. They also cover difficult real-world files:
 
 - German Excel files with umlauts, semicolons and dates such as `16.10.2026`
 - Blank lines and line breaks inside cells
 - Rows with too many values, such as `Weber, Anna` without quotes
 - A file with 200,000 rows
+
+Files are read into memory. 1 million rows (35 MB) need about 180 to 340 MB.
 
 ## 8. Measured Token Savings
 
@@ -285,14 +293,14 @@ Tokens an AI agent needs for 10,000 rows, counted with OpenAI's `o200k_base` tok
 | 10% | 174,318 | 46,573 (73.2%) | 2,411 (98.6%) |
 | 30% | 173,610 | 140,379 (19.1%) | 2,430 (98.6%) |
 
-On very dirty files the full list saves much less, which is why `--limit` exists. You can repeat the test with `scripts/token_benchmark.py`.
+On very dirty files the full list saves much less, which is why `--limit` exists. The saving is for large files: for fewer than about 300 rows, reading the file directly can be shorter. You can repeat the test with `scripts/token_benchmark.py`.
 
 ## 9. Pricing
 
 | Plan | Price | Status |
 | --- | --- | --- |
-| **Open-Source CLI** | $0, forever | Available now |
-| **Pro Add-Ons** | $29 / month | Planned |
+| **Open-Source CLI** | €0, forever | Available now |
+| **Pro Add-Ons** | €29 / month | Planned |
 | **Clinic Onboarding** | €490 / project, one-time | Planned |
 
 The prices of the planned offers are target prices. See the [website](https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/#pricing) for details.

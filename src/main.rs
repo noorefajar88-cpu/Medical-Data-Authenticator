@@ -4,13 +4,11 @@ use std::process;
 use std::time::Instant;
 
 use data_authenticator::{
-    analyze_csv_with, analyze_reader_with, calculate_stats, check_join,
-    count_records_with, delimiter_name, ensure_different_files, error_to_json,
-    fix_csv_with, fix_hint, join_to_json, key_candidates, parse_delimiter,
-    profile_table, profile_to_json, redact_report, report_to_json_with,
-    stats_to_json, write_join, write_report, write_stats, Calculation, Issue,
-    IssueKind, JoinOptions, Options, StatsOptions, Table, UniqueKey,
-    ValidationReport, VERSION,
+    analyze_csv_with, analyze_reader_with, calculate_stats, check_join, count_records_with,
+    delimiter_name, ensure_different_files, error_to_json, fix_csv_with, fix_hint, join_to_json,
+    key_candidates, parse_delimiter, profile_table, profile_to_json, redact_report,
+    report_to_json_with, stats_to_json, write_join, write_report, write_stats, Calculation, Issue,
+    IssueKind, JoinOptions, Options, StatsOptions, Table, UniqueKey, ValidationReport, VERSION,
 };
 
 fn print_usage() {
@@ -28,17 +26,17 @@ COMMANDS:
       Prints an interactive menu only when run in a terminal; in pipes,
       scripts and agents it prints every issue and never waits for input.
 
-  fix <input.csv> [output.csv] [--dry-run] [--force]
+  fix <input.csv | -> [output.csv] [--dry-run] [--force]
       Safely normalize formatting and save a separate CSV copy.
       An existing output file is only replaced with --force.
 
-  clean <input.csv> [output.csv] [--dry-run] [--force]
+  clean <input.csv | -> [output.csv] [--dry-run] [--force]
       Alias for fix.
 
-  import <file.csv>
+  import <file.csv | ->
       Read a CSV file and count records.
 
-  report <file.csv> [output.txt] [--redact]
+  report <file.csv | -> [output.txt] [--redact]
       Save a human-readable quality report.
 
   profile <file.csv | -> [--json] [--redact] [--decimal-comma]
@@ -64,6 +62,8 @@ COMMANDS:
 
 OPTIONS:
   --delimiter <,|;|tab|pipe>   Field delimiter (default: detected from header)
+  --has-header                 The first line is a header, although it looks
+                               like data (profile, join and stats)
   --json                       Machine-readable output, also for errors
   --unique <id|id+date>        What counts as a duplicate (default: id)
                                (validate and report only)
@@ -76,7 +76,8 @@ VALIDATION (validate, fix and report only):
     patient_id: 1-32 letters, numbers, hyphens or underscores
     age:        whole number from 0 to 130
     blood_group: A+, A-, B+, B-, AB+, AB-, O+, O-
-    date:       real calendar date in YYYY-MM-DD format
+    date:       real calendar date in YYYY-MM-DD format; future dates are
+                allowed
 
 EXIT CODES:
   0 = valid / success    1 = usage or I/O error    2 = data issues found
@@ -110,9 +111,9 @@ PATIENT_CSV_ONLY: validate, fix, report
 REQUIRED_COLUMNS: patient_id,name,age,blood_group,date
 COMMANDS:
   validate <file.csv | -> [--all] [--json] [--redact] [--limit N] [--delimiter D] [--unique id|id+date]
-  fix <input.csv> [output.csv] [--dry-run] [--force] [--delimiter D]
-  import <file.csv> [--delimiter D]
-  report <file.csv> [output.txt] [--redact] [--delimiter D] [--unique id|id+date]
+  fix <input.csv | -> [output.csv] [--dry-run] [--force] [--delimiter D]
+  import <file.csv | -> [--delimiter D]
+  report <file.csv | -> [output.txt] [--redact] [--delimiter D] [--unique id|id+date]
   profile <file.csv | -> [--json] [--redact] [--decimal-comma]
   join <left.csv> <right.csv> --on KEY|LEFT=RIGHT [-o out.csv] [--type inner|left] [--ignore-case] [--force] [--limit N] [--json]
   stats <file.csv | -> [--group-by A,B] [--sum C] [--avg C] [--min C] [--max C] [--hide COL] [--decimal-comma] [-o out.csv] [--force] [--limit N] [--json]
@@ -123,6 +124,7 @@ RULES:
   blood_group: A+, A-, B+, B-, AB+, AB-, O+, O-
   date: valid calendar date YYYY-MM-DD (leap-year aware)
   delimiter: detected from the header line (comma, semicolon, tab, pipe)
+  header: the first line must hold the column names; "Patient ID" = patient_id
   row: spreadsheet row number, header = row 1
 EXIT_CODES:
   0 = All records valid / command succeeded
@@ -223,7 +225,10 @@ fn parse_args(
 }
 
 fn options_from(parsed: &ParsedArgs) -> Result<Options, String> {
-    let mut options = Options::default();
+    let mut options = Options {
+        has_header: parsed.has("--has-header"),
+        ..Options::default()
+    };
 
     if let Some(text) = parsed.value("--delimiter") {
         options.delimiter = Some(parse_delimiter(text)?);
@@ -300,7 +305,7 @@ fn print_issues(issues: &[Issue]) {
             issue.row,
             issue.patient_id,
             issue.message,
-            fix_hint(&issue.field, issue.kind),
+            fix_hint(&issue),
             row_width = row_width,
             id_width = id_width,
             problem_width = problem_width
@@ -384,14 +389,12 @@ fn interactive_menu(report: &ValidationReport) -> Result<(), String> {
                 let issues = select_issues(report, choice.trim());
                 print_issues(&issues);
             }
-            "5" => {
-                match write_report(report, "data_quality_report.txt") {
-                    Ok(()) => {
-                        println!("Report saved to data_quality_report.txt")
-                    }
-                    Err(error) => println!("Error: {error}"),
+            "5" => match write_report(report, "data_quality_report.txt") {
+                Ok(()) => {
+                    println!("Report saved to data_quality_report.txt")
                 }
-            }
+                Err(error) => println!("Error: {error}"),
+            },
             _ => {
                 println!("Invalid choice. Please enter a number from 0 to 5.\n");
             }
@@ -409,16 +412,11 @@ fn run_validate(args: &[String]) -> Result<u8, String> {
 
     let path = match parsed.positional.as_slice() {
         [] => {
-            return Err(
-                "Please provide a CSV filename or '-' for stdin.".to_string(),
-            );
+            return Err("Please provide a CSV filename or '-' for stdin.".to_string());
         }
         [path] => path.as_str(),
         _ => {
-            return Err(
-                "Usage: data-authenticator validate <file.csv | -> [OPTIONS]"
-                    .to_string(),
-            );
+            return Err("Usage: data-authenticator validate <file.csv | -> [OPTIONS]".to_string());
         }
     };
 
@@ -428,9 +426,10 @@ fn run_validate(args: &[String]) -> Result<u8, String> {
     let options = options_from(&parsed)?;
 
     let limit = match parsed.value("--limit") {
-        Some(text) => Some(text.parse::<usize>().map_err(|_| {
-            format!("--limit needs a whole number, got '{text}'")
-        })?),
+        Some(text) => Some(
+            text.parse::<usize>()
+                .map_err(|_| format!("--limit needs a whole number, got '{text}'"))?,
+        ),
         None => None,
     };
 
@@ -445,7 +444,10 @@ fn run_validate(args: &[String]) -> Result<u8, String> {
     let elapsed_us = start.elapsed().as_micros();
 
     if json {
-        println!("{}", report_to_json_with(&report, elapsed_us, redact, limit));
+        println!(
+            "{}",
+            report_to_json_with(&report, elapsed_us, redact, limit)
+        );
     } else {
         let display_report = if redact {
             redact_report(&report)
@@ -460,10 +462,8 @@ fn run_validate(args: &[String]) -> Result<u8, String> {
         }
 
         // Only ask questions when a human is actually there to answer.
-        let interactive = !show_all
-            && path != "-"
-            && io::stdin().is_terminal()
-            && io::stdout().is_terminal();
+        let interactive =
+            !show_all && path != "-" && io::stdin().is_terminal() && io::stdout().is_terminal();
 
         if interactive {
             interactive_menu(&display_report)?;
@@ -524,6 +524,13 @@ fn run_fix(args: &[String]) -> Result<(), String> {
     println!("Dates normalized:            {}", report.normalized_dates);
     println!("Total formatting changes:    {}", report.total_changes);
 
+    if report.formula_cells > 0 {
+        println!(
+            "Cells Excel may run as formulas: {} (kept as they are)",
+            report.formula_cells
+        );
+    }
+
     if let Some(encoding) = report.converted_from {
         println!("Text encoding:               {encoding} -> UTF-8");
     }
@@ -576,13 +583,15 @@ fn run_report(args: &[String]) -> Result<(), String> {
         [input, output] => (input.as_str(), output.as_str()),
         _ => {
             return Err(
-                "Usage: data-authenticator report <file.csv> [output.txt] [--redact]"
+                "Usage: data-authenticator report <file.csv | -> [output.txt] [--redact]"
                     .to_string(),
             );
         }
     };
 
-    ensure_different_files(input, output)?;
+    if input != "-" {
+        ensure_different_files(input, output)?;
+    }
 
     let options = options_from(&parsed)?;
     let report = analyze_csv_with(input, &options)?;
@@ -648,7 +657,11 @@ fn print_table(headers: &[String], rows: &[Vec<String>]) {
     line(headers);
     println!(
         "{}",
-        widths.iter().map(|&w| "-".repeat(w)).collect::<Vec<_>>().join("-+-")
+        widths
+            .iter()
+            .map(|&w| "-".repeat(w))
+            .collect::<Vec<_>>()
+            .join("-+-")
     );
 
     for row in rows {
@@ -659,15 +672,13 @@ fn print_table(headers: &[String], rows: &[Vec<String>]) {
 fn run_profile(args: &[String]) -> Result<u8, String> {
     let parsed = parse_args(
         &args[2..],
-        &["--json", "--redact", "--decimal-comma"],
+        &["--json", "--redact", "--decimal-comma", "--has-header"],
         &["--delimiter"],
         "profile",
     )?;
 
     let [path] = parsed.positional.as_slice() else {
-        return Err(
-            "Usage: data-authenticator profile <file.csv | -> [OPTIONS]".to_string()
-        );
+        return Err("Usage: data-authenticator profile <file.csv | -> [OPTIONS]".to_string());
     };
 
     let redact = parsed.has("--redact");
@@ -686,9 +697,10 @@ fn run_profile(args: &[String]) -> Result<u8, String> {
         delimiter_name(table.delimiter)
     );
 
-    let headers =
-        ["Column", "Type", "Missing", "Distinct", "Misfits", "Min", "Max"]
-            .map(String::from);
+    let headers = [
+        "Column", "Type", "Missing", "Distinct", "Misfits", "Min", "Max",
+    ]
+    .map(String::from);
 
     let range = |value: &Option<String>| match value {
         Some(value) if !redact => value.clone(),
@@ -715,7 +727,10 @@ fn run_profile(args: &[String]) -> Result<u8, String> {
     let keys = key_candidates(&table, &columns);
 
     if !keys.is_empty() {
-        println!("\nUnique in every row (good join keys): {}", keys.join(", "));
+        println!(
+            "\nUnique in every row (good join keys): {}",
+            keys.join(", ")
+        );
     }
 
     if table.empty_rows > 0 {
@@ -735,7 +750,7 @@ fn run_profile(args: &[String]) -> Result<u8, String> {
 fn run_join(args: &[String]) -> Result<u8, String> {
     let parsed = parse_args(
         &args[2..],
-        &["--json", "--force", "--ignore-case"],
+        &["--json", "--force", "--ignore-case", "--has-header"],
         &["--on", "--type", "--output", "--limit", "--delimiter"],
         "join",
     )?;
@@ -751,9 +766,9 @@ fn run_join(args: &[String]) -> Result<u8, String> {
         return Err("Only one of the two files can come from stdin.".to_string());
     }
 
-    let on = parsed.value("--on").ok_or(
-        "Option --on is required: the shared column, or LEFT=RIGHT if the names differ.",
-    )?;
+    let on = parsed
+        .value("--on")
+        .ok_or("Option --on is required: the shared column, or LEFT=RIGHT if the names differ.")?;
     let (left_key, right_key) = on.split_once('=').unwrap_or((on, on));
 
     let options = JoinOptions {
@@ -811,7 +826,11 @@ fn run_join(args: &[String]) -> Result<u8, String> {
                 report.left_unmatched_rows.len(),
                 report.right_unmatched_rows.len(),
             ),
-            row("Missing keys", report.left_missing_keys, report.right_missing_keys),
+            row(
+                "Missing keys",
+                report.left_missing_keys,
+                report.right_missing_keys,
+            ),
             row(
                 "Duplicate keys",
                 report.left_duplicate_keys,
@@ -827,8 +846,7 @@ fn run_join(args: &[String]) -> Result<u8, String> {
         ("Right", &report.right_unmatched_rows),
     ] {
         if !rows.is_empty() && limit > 0 {
-            let shown: Vec<String> =
-                rows.iter().take(limit).map(usize::to_string).collect();
+            let shown: Vec<String> = rows.iter().take(limit).map(usize::to_string).collect();
             let more = if rows.len() > limit { ", ..." } else { "" };
 
             println!("{side} rows without a partner: {}{more}", shown.join(", "));
@@ -862,10 +880,17 @@ fn run_stats(args: &[String]) -> Result<u8, String> {
 
     let parsed = parse_args(
         &args[2..],
-        &["--json", "--force", "--decimal-comma"],
+        &["--json", "--force", "--decimal-comma", "--has-header"],
         &[
-            "--group-by", "--sum", "--avg", "--min", "--max", "--hide",
-            "--output", "--limit", "--delimiter",
+            "--group-by",
+            "--sum",
+            "--avg",
+            "--min",
+            "--max",
+            "--hide",
+            "--output",
+            "--limit",
+            "--delimiter",
         ],
         "stats",
     )?;
@@ -971,9 +996,7 @@ fn run() -> Result<u8, String> {
     let command = args[1].as_str();
 
     // `data-authenticator <command> --help` shows the usage text.
-    if args.len() > 2
-        && args[2..].iter().any(|arg| arg == "--help" || arg == "-h")
-    {
+    if args.len() > 2 && args[2..].iter().any(|arg| arg == "--help" || arg == "-h") {
         print_usage();
         return Ok(0);
     }

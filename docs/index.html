@@ -5,12 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Medical Data Authenticator | Check patient files, join any CSV, offline</title>
   <meta name="description" content="Check and clean patient files, and join or summarize any CSV, on your own computer. Short JSON for AI agents, plain-English reports for people. Free and open source.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/">
+  <meta property="og:title" content="Medical Data Authenticator: the offline CSV checker">
+  <meta property="og:description" content="Check patient files, and join or summarize any CSV, without sharing a single record.">
+  <meta property="og:image" content="https://noorefajar88-cpu.github.io/Medical-Data-Authenticator/img/preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <script>document.documentElement.classList.add('js');</script>
+  <link href="vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="vendor/bootstrap-icons.min.css" rel="stylesheet">
   <style>
+    @font-face { font-family: "Inter"; src: url("vendor/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
     :root {
       --mda-teal: #0f9d84;
       --mda-teal-dark: #0b7f6c;
@@ -41,8 +48,8 @@
     .btn { border-radius: 999px; font-weight: 700; padding: 0.8rem 1.6rem; transition: transform .15s ease, box-shadow .15s ease; }
     .btn:hover { transform: translateY(-2px); }
     .btn-lg { padding: 1rem 2rem; font-size: 1.08rem; }
-    .btn-mda { background: var(--mda-teal); border-color: var(--mda-teal); color: #fff; box-shadow: 0 10px 24px rgba(15,157,132,.28); }
-    .btn-mda:hover, .btn-mda:focus { background: var(--mda-teal-dark); border-color: var(--mda-teal-dark); color: #fff; }
+    .btn-mda { background: var(--mda-teal-dark); border-color: var(--mda-teal-dark); color: #fff; box-shadow: 0 10px 24px rgba(15,157,132,.28); }
+    .btn-mda:hover, .btn-mda:focus { background: #086353; border-color: #086353; color: #fff; }
     .btn-soft { background: #fff; border: 2px solid #dbe4ef; color: var(--mda-navy); }
     .btn-soft:hover { border-color: var(--mda-teal); color: var(--mda-teal-dark); }
 
@@ -63,6 +70,7 @@
     .hero h1 { font-size: clamp(2.4rem, 5vw, 3.9rem); line-height: 1.07; }
     .hero h1 .hl { background: linear-gradient(120deg, var(--mda-teal), var(--mda-blue)); -webkit-background-clip: text; background-clip: text; color: transparent; }
     .hero .lead { font-size: 1.2rem; color: var(--mda-muted); }
+    a { --bs-link-color-rgb: 11,127,108; --bs-link-hover-color-rgb: 8,99,83; }
     .pill { display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .95rem; border-radius: 999px; background: #fff; border: 1px solid #dbe4ef; font-weight: 600; font-size: .9rem; color: var(--mda-teal-dark); box-shadow: 0 6px 18px rgba(18,38,63,.06); }
     .hero-checks span { font-weight: 600; color: var(--mda-muted); }
     .hero-checks i { color: var(--mda-teal); }
@@ -171,7 +179,7 @@
     /* FAQ */
     .accordion-item { border: 1px solid #e6edf5; border-radius: 20px !important; overflow: hidden; margin-bottom: 1rem; }
     .accordion-button { font-weight: 700; font-size: 1.05rem; padding: 1.3rem 1.5rem; }
-    .accordion-button:not(.collapsed) { background: var(--mda-teal-soft); color: var(--mda-teal-dark); box-shadow: none; }
+    .accordion-button:not(.collapsed) { background: var(--mda-teal-soft); color: #086353; box-shadow: none; }
     .accordion-button:focus { box-shadow: none; }
     .accordion-body { color: var(--mda-muted); padding: 0 1.5rem 1.4rem; }
 
@@ -187,12 +195,28 @@
     footer a:hover { color: var(--mda-teal-dark); }
 
     /* Reveal on scroll */
-    .reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease; }
-    .reveal.show { opacity: 1; transform: none; }
+    /* Hidden only while JavaScript can show it again. */
+    .js .reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease; }
+    .js .reveal.show { opacity: 1; transform: none; }
     @media (prefers-reduced-motion: reduce) {
-      .reveal { opacity: 1; transform: none; transition: none; }
+      .js .reveal { opacity: 1; transform: none; transition: none; }
       .hero-art { animation: none; }
       .btn:hover, .mda-card:hover { transform: none; }
+    }
+    @media print {
+      .js .reveal { opacity: 1 !important; transform: none !important; }
+      .navbar { position: static !important; }
+      .navbar-collapse, .navbar-toggler, .term-replay { display: none !important; }
+      .accordion-collapse { display: block !important; height: auto !important; }
+      .row { display: block !important; }
+      .row > * { width: 100% !important; max-width: 100% !important; margin-top: 0 !important; margin-bottom: 1rem; break-inside: avoid; }
+      .h-100, .any-csv-card, .stat-card { height: auto !important; }
+      .any-csv-card, .stat-card { display: block; }
+      .term, .term-body { height: auto !important; max-height: none !important; overflow: visible !important; }
+      .term-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .6rem; }
+      section { padding: 1.5rem 0 !important; }
+      .hero-art { max-width: 320px; }
+      h2, h3 { break-after: avoid; }
     }
   </style>
 </head>
@@ -204,7 +228,7 @@
       <a class="navbar-brand d-flex align-items-center gap-2" href="#">
         <span class="brand-mark"><i class="bi bi-shield-check"></i></span>
         Medical Data Authenticator
-        <span class="badge rounded-pill text-bg-light border fw-semibold d-none d-sm-inline">v0.4.0</span>
+        <span class="badge rounded-pill text-bg-light border fw-semibold d-none d-sm-inline">v0.4.1</span>
       </a>
       <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navLinks" aria-controls="navLinks" aria-expanded="false" aria-label="Open menu">
         <span class="navbar-toggler-icon"></span>
@@ -215,7 +239,7 @@
           <li class="nav-item"><a class="nav-link" href="#demo">Live Demo</a></li>
           <li class="nav-item"><a class="nav-link" href="#any-csv">Any CSV</a></li>
           <li class="nav-item"><a class="nav-link" href="#workflow">Features</a></li>
-          <li class="nav-item"><a class="nav-link" href="#downloads">Binaries</a></li>
+          <li class="nav-item"><a class="nav-link" href="#downloads">Download</a></li>
           <li class="nav-item"><a class="nav-link" href="#marketing-plan">Who It's For</a></li>
           <li class="nav-item"><a class="nav-link" href="#pricing">Pricing</a></li>
           <li class="nav-item ms-lg-2 mt-2 mt-lg-0"><a class="btn btn-soft" href="https://github.com/noorefajar88-cpu/Medical-Data-Authenticator" target="_blank" rel="noopener"><i class="bi bi-github me-1"></i> GitHub</a></li>
@@ -250,14 +274,14 @@
   </header>
 
   <!-- Stats -->
-  <div class="stats">
+  <section class="stats" aria-label="Key facts">
     <div class="container">
       <div class="row g-4">
         <div class="col-6 col-lg-3 reveal">
           <div class="stat-card">
             <div class="stat-icon bg-teal-soft"><i class="bi bi-lightning-charge"></i></div>
             <div class="stat-num"><span class="count" data-to="98">98</span>%</div>
-            <div class="stat-label">fewer AI tokens<br><small>(10,000 rows, <code>--limit 50</code>)</small></div>
+            <div class="stat-label">fewer AI tokens<br><small>for a large file (10,000 rows)</small></div>
           </div>
         </div>
         <div class="col-6 col-lg-3 reveal">
@@ -283,7 +307,7 @@
         </div>
       </div>
     </div>
-  </div>
+  </section>
 
   <main>
     <!-- Agentic OS: problem + how it works -->
@@ -311,7 +335,7 @@
               <h3>With Data Authenticator</h3>
               <ul class="check-list">
                 <li><i class="bi bi-check-circle-fill text-success"></i><span><strong>Compact JSON:</strong> one short answer with exact row numbers and fix hints.</span></li>
-                <li><i class="bi bi-check-circle-fill text-success"></i><span><strong>Pseudonymized IDs:</strong> patient IDs become ID#1, ID#2 in reports. (Names are not redacted.)</span></li>
+                <li><i class="bi bi-check-circle-fill text-success"></i><span><strong>Pseudonymized IDs:</strong> patient IDs become ID#1, ID#2 in reports. Names are not part of the results.</span></li>
                 <li><i class="bi bi-check-circle-fill text-success"></i><span><strong>Safe repair:</strong> trims spaces, fixes blood groups and dates in a separate copy.</span></li>
               </ul>
             </div>
@@ -347,14 +371,14 @@
       <div class="container">
         <div class="text-center mb-5 reveal">
           <h2 class="section-title">See it run</h2>
-          <p class="section-lead">A real session with the v0.4.0 program and the sample files. Only the typing is replayed. Prefer a recording? <a href="demo.cast">Download demo.cast</a> and play it with <code>asciinema play demo.cast</code>.</p>
+          <p class="section-lead">A real session with the v0.4.1 program and the sample files. Only the typing is replayed. Prefer a recording? <a href="demo.cast">Download demo.cast</a> and play it with <code>asciinema play demo.cast</code>.</p>
         </div>
         <div class="row justify-content-center reveal">
           <div class="col-xl-10">
             <div class="term" role="region" aria-label="Recorded terminal session">
               <div class="term-bar">
                 <span class="dot" style="background:#ff7a59"></span><span class="dot" style="background:#f6b73c"></span><span class="dot" style="background:#22c55e"></span>
-                <span class="ms-2">data-authenticator v0.4.0 · sample-data</span>
+                <span class="ms-2">data-authenticator v0.4.1 · sample-data</span>
                 <button type="button" class="btn btn-mda term-replay" id="term-replay"><i class="bi bi-arrow-repeat me-1"></i>Replay</button>
               </div>
               <pre class="term-body" id="term-body" tabindex="0"><span class="term-prompt">$ </span><span class="term-cmd">data-authenticator validate sample-data/patients.csv --all</span>
@@ -369,7 +393,7 @@ Duplicate patient IDs:        1
 Missing information:          2
 Invalid entries:              4
 Total issues:                 7
-Execution time:               191 microseconds
+Execution time:               52 microseconds
 ==============================================
 RESULT: Some records need attention.
 
@@ -385,7 +409,7 @@ Row # | Patient ID  | What Needs Attention                                   | H
 7     | P006        | Date must be a real calendar date in YYYY-MM-DD format | Verify the source and use a real YYYY-MM-DD date.
 
 <span class="term-prompt">$ </span><span class="term-cmd">data-authenticator validate sample-data/patients.csv --json --redact --limit 1; echo &quot;exit code: $?&quot;</span>
-{&quot;tool&quot;:&quot;data-authenticator&quot;,&quot;version&quot;:&quot;0.4.0&quot;,&quot;status&quot;:&quot;fail&quot;,&quot;redacted&quot;:true,&quot;elapsed_us&quot;:51,&quot;summary&quot;:{&quot;total_records&quot;:6,&quot;clean_records&quot;:2,&quot;flagged_records&quot;:4,&quot;missing_values&quot;:2,&quot;duplicate_ids&quot;:1,&quot;invalid_values&quot;:4,&quot;total_issues&quot;:7,&quot;issues_shown&quot;:1,&quot;truncated&quot;:true},&quot;issues&quot;:[{&quot;row&quot;:4,&quot;patient_id&quot;:&quot;ID#1&quot;,&quot;field&quot;:&quot;age&quot;,&quot;kind&quot;:&quot;missing&quot;,&quot;message&quot;:&quot;Missing age&quot;,&quot;fix_hint&quot;:&quot;Check the original record; do not guess missing information.&quot;}]}
+{&quot;tool&quot;:&quot;data-authenticator&quot;,&quot;version&quot;:&quot;0.4.1&quot;,&quot;status&quot;:&quot;fail&quot;,&quot;redacted&quot;:true,&quot;elapsed_us&quot;:37,&quot;summary&quot;:{&quot;total_records&quot;:6,&quot;clean_records&quot;:2,&quot;flagged_records&quot;:4,&quot;missing_values&quot;:2,&quot;duplicate_ids&quot;:1,&quot;invalid_values&quot;:4,&quot;total_issues&quot;:7,&quot;issues_shown&quot;:1,&quot;truncated&quot;:true},&quot;issues&quot;:[{&quot;row&quot;:4,&quot;patient_id&quot;:&quot;ID#1&quot;,&quot;field&quot;:&quot;age&quot;,&quot;kind&quot;:&quot;missing&quot;,&quot;message&quot;:&quot;Missing age&quot;,&quot;fix_hint&quot;:&quot;Check the original record; do not guess missing information.&quot;}]}
 exit code: 2
 
 <span class="term-prompt">$ </span><span class="term-cmd">data-authenticator join sample-data/patients.csv sample-data/visits.csv --on patient_id --ignore-case</span>
@@ -466,10 +490,10 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
       <div class="container">
         <div class="text-center mb-5 reveal">
           <h2 class="section-title">How many tokens does an agent save?</h2>
-          <p class="section-lead">10,000 synthetic patient rows, a fixed random seed and the real binary. With <code>--limit 50</code> the answer stays small, however messy the file.</p>
+          <p class="section-lead">10,000 synthetic patient rows, a fixed random seed and the real binary. With <code class="text-nowrap">--limit 50</code> the answer stays small, however messy the file. The saving is for large files: with only a few rows, reading the file directly is shorter.</p>
         </div>
         <div class="mda-card reveal">
-          <div class="table-responsive">
+          <div class="table-responsive" tabindex="0" role="region" aria-label="Token savings table">
             <table class="table table-mda">
               <thead>
                 <tr><th>Rows with a problem</th><th>Issues found</th><th>Raw CSV (tokens)</th><th>JSON, all issues</th><th style="min-width:220px">JSON, <code>--limit 50</code></th></tr>
@@ -586,7 +610,7 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
         <div class="row g-4 mt-2 text-center">
           <div class="col-md-4 reveal"><div class="d-flex align-items-center justify-content-center gap-3"><span class="step-num m-0">1</span><span class="fw-semibold">Download the file for your computer</span></div></div>
           <div class="col-md-4 reveal"><div class="d-flex align-items-center justify-content-center gap-3"><span class="step-num m-0">2</span><span class="fw-semibold">On Mac or Linux: <code>chmod +x</code> the file</span></div></div>
-          <div class="col-md-4 reveal"><div class="d-flex align-items-center justify-content-center gap-3"><span class="step-num m-0">3</span><span class="fw-semibold">Run it on any patient CSV, offline</span></div></div>
+          <div class="col-md-4 reveal"><div class="d-flex align-items-center justify-content-center gap-3"><span class="step-num m-0">3</span><span class="fw-semibold">Run it on your CSV, offline</span></div></div>
         </div>
       </div>
     </section>
@@ -602,7 +626,7 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
           <div class="col-lg-7 reveal">
             <div class="mda-card">
               <h3 class="mt-0 mb-3"><i class="bi bi-table me-2 text-success"></i>Required columns</h3>
-              <div class="table-responsive">
+              <div class="table-responsive" tabindex="0" role="region" aria-label="Required columns table">
                 <table class="table table-mda">
                   <thead><tr><th>Column</th><th>Rule</th></tr></thead>
                   <tbody>
@@ -610,7 +634,7 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
                     <tr><td><strong>name</strong></td><td>Must not be empty</td></tr>
                     <tr><td><strong>age</strong></td><td>Whole number from 0 to 130</td></tr>
                     <tr><td><strong>blood_group</strong></td><td>A+, A-, B+, B-, AB+, AB-, O+ or O-</td></tr>
-                    <tr><td><strong>date</strong></td><td>Real calendar date as YYYY-MM-DD (leap-year aware)</td></tr>
+                    <tr><td><strong>date</strong></td><td>Real calendar date as YYYY-MM-DD; future dates are allowed</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -642,7 +666,7 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
               <h3>AI agent builders</h3>
               <p>Stop paying for an agent to read every row and stop context windows overflowing.</p>
               <ul class="check-list">
-                <li><i class="bi bi-check-circle-fill text-success"></i><span>Around 98% fewer tokens with <code class="text-nowrap">--limit 50</code></span></li>
+                <li><i class="bi bi-check-circle-fill text-success"></i><span>Around 98% fewer tokens for large files</span></li>
                 <li><i class="bi bi-check-circle-fill text-success"></i><span>Exit codes your agent can branch on</span></li>
                 <li><i class="bi bi-check-circle-fill text-success"></i><span>Never hangs waiting for input in a pipe</span></li>
               </ul>
@@ -688,7 +712,7 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
             <div class="mda-card price-card">
               <div class="icon-xl bg-teal-soft"><i class="bi bi-gift"></i></div>
               <h3>Open-Source CLI</h3>
-              <div class="price my-3">$0 <small>/ forever</small></div>
+              <div class="price my-3">€0 <small>/ forever</small></div>
               <p>For students, solo builders, agent developers and clinics that can run a binary.</p>
               <ul class="check-list">
                 <li><i class="bi bi-check-circle-fill text-success"></i><span>validate, fix, report, import, profile, join, stats and context</span></li>
@@ -703,10 +727,10 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
             <div class="mda-card price-card popular">
               <div class="d-flex justify-content-between align-items-start">
                 <div class="icon-xl" style="background:rgba(255,255,255,.12);color:#5eead4"><i class="bi bi-rocket-takeoff"></i></div>
-                <span class="badge rounded-pill text-bg-warning">Early access</span>
+                <span class="badge rounded-pill text-bg-warning">Planned</span>
               </div>
               <h3>Pro Add-Ons</h3>
-              <div class="price my-3">$29 <small>/ month</small></div>
+              <div class="price my-3">€29 <small>/ month</small></div>
               <p>For teams that run audits every day.</p>
               <ul class="check-list">
                 <li><i class="bi bi-check-circle-fill" style="color:#5eead4"></i><span>Custom schema files for your own columns</span></li>
@@ -714,14 +738,14 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
                 <li><i class="bi bi-check-circle-fill" style="color:#5eead4"></i><span>Signed audit receipts for compliance</span></li>
                 <li><i class="bi bi-check-circle-fill" style="color:#5eead4"></i><span>Email support</span></li>
               </ul>
-              <a href="https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/issues/new?title=Pro+waitlist&body=Which+Pro+feature+do+you+need+first%3F" target="_blank" rel="noopener" class="btn btn-light w-100 mt-3">Get early access</a>
+              <a href="https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/issues/new?title=Pro+waitlist&body=Which+Pro+feature+do+you+need+first%3F" target="_blank" rel="noopener" class="btn btn-light w-100 mt-3">Tell us you are interested</a>
             </div>
           </div>
           <div class="col-lg-4 reveal">
             <div class="mda-card price-card">
               <div class="d-flex justify-content-between align-items-start">
                 <div class="icon-xl bg-sun-soft"><i class="bi bi-building"></i></div>
-                <span class="badge rounded-pill text-bg-warning">Early access</span>
+                <span class="badge rounded-pill text-bg-warning">Planned</span>
               </div>
               <h3>Clinic Onboarding</h3>
               <div class="price my-3">€490 <small>/ project</small></div>
@@ -736,7 +760,7 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
             </div>
           </div>
         </div>
-        <p class="text-center small text-muted-2 mt-4 mb-0">Early-access plans are not on sale yet; join the list and we'll contact you when they open.</p>
+        <p class="text-center small text-muted-2 mt-4 mb-0">Planned offers do not exist yet, and the prices are targets. The buttons open a public GitHub form, so please do not enter private data.</p>
       </div>
     </section>
 
@@ -799,7 +823,7 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
   <footer>
     <div class="container">
       <div class="d-flex flex-column flex-md-row justify-content-between gap-3 border-top pt-4">
-        <div><strong class="text-dark">Medical Data Authenticator v0.4.0</strong> · MIT License</div>
+        <div><strong class="text-dark">Medical Data Authenticator v0.4.1</strong> · MIT License</div>
         <div class="d-flex flex-wrap gap-4">
           <a href="https://github.com/noorefajar88-cpu/Medical-Data-Authenticator" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/noorefajar88-cpu/Medical-Data-Authenticator/releases/latest" target="_blank" rel="noopener">Releases</a>
@@ -810,7 +834,7 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
     </div>
   </footer>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="vendor/bootstrap.bundle.min.js"></script>
   <script>
     // On phones, close the menu after a link is tapped.
     document.querySelectorAll('#navLinks .nav-link').forEach(function (link) {
@@ -880,7 +904,7 @@ Left out in &#x27;cost&#x27;: 1 missing, 0 not usable
       var body = document.getElementById('term-body');
       var button = document.getElementById('term-replay');
       if (!body || !button) { return; }
-      var steps = [{"t": "cmd", "x": "data-authenticator validate sample-data/patients.csv --all"}, {"t": "out", "x": "==============================================\n          DATA AUTHENTICATOR\n==============================================\nSource:                       sample-data/patients.csv\nRecords scanned:              6\nClean records:                2\nRecords needing attention:    4\nDuplicate patient IDs:        1\nMissing information:          2\nInvalid entries:              4\nTotal issues:                 7\nExecution time:               191 microseconds\n==============================================\nRESULT: Some records need attention.\n\n\nRow # | Patient ID  | What Needs Attention                                   | HOW TO FIX\n------+-------------+--------------------------------------------------------+-----------------------------------------------------------\n4     | P003        | Missing age                                            | Check the original record; do not guess missing information.\n4     | P003        | Date must be a real calendar date in YYYY-MM-DD format | Verify the source and use a real YYYY-MM-DD date.\n5     | P001        | Duplicate patient ID (first seen on row 2)             | Compare with the first occurrence and verify the identifier.\n6     | P005        | Missing blood_group                                    | Check the original record; do not guess missing information.\n7     | P006        | Age must be a whole number between 0 and 130           | Check the source and enter a whole number from 0 to 130.\n7     | P006        | Unrecognized blood group format                        | Verify the source value against the accepted blood groups.\n7     | P006        | Date must be a real calendar date in YYYY-MM-DD format | Verify the source and use a real YYYY-MM-DD date."}, {"t": "cmd", "x": "data-authenticator validate sample-data/patients.csv --json --redact --limit 1; echo \"exit code: $?\""}, {"t": "out", "x": "{\"tool\":\"data-authenticator\",\"version\":\"0.4.0\",\"status\":\"fail\",\"redacted\":true,\"elapsed_us\":51,\"summary\":{\"total_records\":6,\"clean_records\":2,\"flagged_records\":4,\"missing_values\":2,\"duplicate_ids\":1,\"invalid_values\":4,\"total_issues\":7,\"issues_shown\":1,\"truncated\":true},\"issues\":[{\"row\":4,\"patient_id\":\"ID#1\",\"field\":\"age\",\"kind\":\"missing\",\"message\":\"Missing age\",\"fix_hint\":\"Check the original record; do not guess missing information.\"}]}\nexit code: 2"}, {"t": "cmd", "x": "data-authenticator join sample-data/patients.csv sample-data/visits.csv --on patient_id --ignore-case"}, {"t": "out", "x": "DATA AUTHENTICATOR - JOIN REPORT\n\n                  | Left file | Right file\n------------------+-----------+-----------\nRecords           | 6         | 6\nMatched           | 5         | 5\nWithout a partner | 1         | 1\nMissing keys      | 0         | 0\nDuplicate keys    | 1         | 1\n\nLeft rows without a partner: 4\nRight rows without a partner: 6\nWARNING: Keys are repeated in both files, so 1 left and 1 right record(s) appear again in the result. Sums may count them twice.\nCheck only: the join would give 6 records. Add -o FILE to save it."}, {"t": "cmd", "x": "data-authenticator stats sample-data/visits.csv --group-by department --sum cost --avg cost"}, {"t": "out", "x": "sample-data/visits.csv: 6 records\n\ndepartment | count | sum_cost | avg_cost\n-----------+-------+----------+-----------\nCardiology | 3     | 325.75   | 108.583333\nRadiology  | 3     | 140      | 70\n\nLeft out in 'cost': 1 missing, 0 not usable"}];
+      var steps = [{"t": "cmd", "x": "data-authenticator validate sample-data/patients.csv --all"}, {"t": "out", "x": "==============================================\n          DATA AUTHENTICATOR\n==============================================\nSource:                       sample-data/patients.csv\nRecords scanned:              6\nClean records:                2\nRecords needing attention:    4\nDuplicate patient IDs:        1\nMissing information:          2\nInvalid entries:              4\nTotal issues:                 7\nExecution time:               52 microseconds\n==============================================\nRESULT: Some records need attention.\n\n\nRow # | Patient ID  | What Needs Attention                                   | HOW TO FIX\n------+-------------+--------------------------------------------------------+-----------------------------------------------------------\n4     | P003        | Missing age                                            | Check the original record; do not guess missing information.\n4     | P003        | Date must be a real calendar date in YYYY-MM-DD format | Verify the source and use a real YYYY-MM-DD date.\n5     | P001        | Duplicate patient ID (first seen on row 2)             | Compare with the first occurrence and verify the identifier.\n6     | P005        | Missing blood_group                                    | Check the original record; do not guess missing information.\n7     | P006        | Age must be a whole number between 0 and 130           | Check the source and enter a whole number from 0 to 130.\n7     | P006        | Unrecognized blood group format                        | Verify the source value against the accepted blood groups.\n7     | P006        | Date must be a real calendar date in YYYY-MM-DD format | Verify the source and use a real YYYY-MM-DD date."}, {"t": "cmd", "x": "data-authenticator validate sample-data/patients.csv --json --redact --limit 1; echo \"exit code: $?\""}, {"t": "out", "x": "{\"tool\":\"data-authenticator\",\"version\":\"0.4.1\",\"status\":\"fail\",\"redacted\":true,\"elapsed_us\":37,\"summary\":{\"total_records\":6,\"clean_records\":2,\"flagged_records\":4,\"missing_values\":2,\"duplicate_ids\":1,\"invalid_values\":4,\"total_issues\":7,\"issues_shown\":1,\"truncated\":true},\"issues\":[{\"row\":4,\"patient_id\":\"ID#1\",\"field\":\"age\",\"kind\":\"missing\",\"message\":\"Missing age\",\"fix_hint\":\"Check the original record; do not guess missing information.\"}]}\nexit code: 2"}, {"t": "cmd", "x": "data-authenticator join sample-data/patients.csv sample-data/visits.csv --on patient_id --ignore-case"}, {"t": "out", "x": "DATA AUTHENTICATOR - JOIN REPORT\n\n                  | Left file | Right file\n------------------+-----------+-----------\nRecords           | 6         | 6\nMatched           | 5         | 5\nWithout a partner | 1         | 1\nMissing keys      | 0         | 0\nDuplicate keys    | 1         | 1\n\nLeft rows without a partner: 4\nRight rows without a partner: 6\nWARNING: Keys are repeated in both files, so 1 left and 1 right record(s) appear again in the result. Sums may count them twice.\nCheck only: the join would give 6 records. Add -o FILE to save it."}, {"t": "cmd", "x": "data-authenticator stats sample-data/visits.csv --group-by department --sum cost --avg cost"}, {"t": "out", "x": "sample-data/visits.csv: 6 records\n\ndepartment | count | sum_cost | avg_cost\n-----------+-------+----------+-----------\nCardiology | 3     | 325.75   | 108.583333\nRadiology  | 3     | 140      | 70\n\nLeft out in 'cost': 1 missing, 0 not usable"}];
       var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       var run = 0;
 
