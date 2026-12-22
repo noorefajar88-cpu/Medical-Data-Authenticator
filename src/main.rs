@@ -4,9 +4,13 @@ use std::process;
 use std::time::Instant;
 
 use data_authenticator::{
-    analyze_csv_with, analyze_reader_with, count_records_with,
-    ensure_different_files, fix_csv_with, fix_hint, parse_delimiter, redact_report, report_to_json_with, write_report,
-    Issue, IssueKind, Options, UniqueKey, ValidationReport, VERSION,
+    analyze_csv_with, analyze_reader_with, calculate_stats, check_join,
+    count_records_with, delimiter_name, ensure_different_files, error_to_json,
+    fix_csv_with, fix_hint, join_to_json, key_candidates, parse_delimiter,
+    profile_table, profile_to_json, redact_report, report_to_json_with,
+    stats_to_json, write_join, write_report, write_stats, Calculation, Issue,
+    IssueKind, JoinOptions, Options, StatsOptions, Table, UniqueKey,
+    ValidationReport, VERSION,
 };
 
 fn print_usage() {
@@ -37,17 +41,34 @@ COMMANDS:
   report <file.csv> [output.txt] [--redact]
       Save a human-readable quality report.
 
+  profile <file.csv | -> [--json] [--redact] [--decimal-comma]
+      Describe any CSV in a few lines: column types, missing values, ranges.
+      Text values are never shown; --redact also hides the ranges.
+
+  join <left.csv> <right.csv> --on KEY [-o output.csv] [--type inner|left]
+       [--ignore-case] [--force] [--limit N] [--json]
+      Combine two CSV files on a shared column (--on LEFT=RIGHT if the names
+      differ) and report unmatched and duplicate keys. Without -o it only
+      checks.
+
+  stats <file.csv | -> [--group-by COL,COL] [--sum COL] [--avg COL]
+        [--min COL] [--max COL] [--hide COL] [--decimal-comma]
+        [-o output.csv] [--force] [--limit N] [--json]
+      Count rows and calculate values per group.
+      --hide replaces the values of a group column with labels.
+
   context
       Print the tool specification for AI agents.
 
   help | version
 
-OPTIONS (validate, report, import, fix):
+OPTIONS:
   --delimiter <,|;|tab|pipe>   Field delimiter (default: detected from header)
+  --json                       Machine-readable output, also for errors
   --unique <id|id+date>        What counts as a duplicate (default: id)
                                (validate and report only)
 
-VALIDATION:
+VALIDATION (validate, fix and report only):
   Required columns:
     patient_id,name,age,blood_group,date
 
@@ -68,6 +89,9 @@ EXAMPLES:
   data-authenticator validate export.csv --unique id+date
   data-authenticator report patients.csv audit.txt --redact
   data-authenticator fix patients.csv patients_fixed.csv --dry-run
+  data-authenticator profile any.csv --json
+  data-authenticator join patients.csv visits.csv --on patient_id -o joined.csv
+  data-authenticator stats joined.csv --group-by blood_group --avg age
 
 PRIVACY:
   Validation runs locally. Redaction pseudonymizes patient IDs in reports.
@@ -80,13 +104,18 @@ PRIVACY:
 fn print_context() {
     println!(
         r#"TOOL: data-authenticator v{version}
-PURPOSE: Local-first CSV quality gatekeeper for AI agents.
+PURPOSE: Check, join and summarize CSV files without reading them into the context.
+ANY_CSV: profile, join, stats, import
+PATIENT_CSV_ONLY: validate, fix, report
 REQUIRED_COLUMNS: patient_id,name,age,blood_group,date
 COMMANDS:
   validate <file.csv | -> [--all] [--json] [--redact] [--limit N] [--delimiter D] [--unique id|id+date]
   fix <input.csv> [output.csv] [--dry-run] [--force] [--delimiter D]
   import <file.csv> [--delimiter D]
   report <file.csv> [output.txt] [--redact] [--delimiter D] [--unique id|id+date]
+  profile <file.csv | -> [--json] [--redact] [--decimal-comma]
+  join <left.csv> <right.csv> --on KEY|LEFT=RIGHT [-o out.csv] [--type inner|left] [--ignore-case] [--force] [--limit N] [--json]
+  stats <file.csv | -> [--group-by A,B] [--sum C] [--avg C] [--min C] [--max C] [--hide COL] [--decimal-comma] [-o out.csv] [--force] [--limit N] [--json]
   context
 RULES:
   patient_id: 1-32 chars [A-Za-z0-9_-], unique case-insensitively
@@ -103,7 +132,12 @@ NON_INTERACTIVE:
   The tool never waits for input unless stdin and stdout are terminals.
   Without --json it prints the full issue list when run by an agent.
 AGENT_WORKFLOW:
-  Run validate <file.csv> --json --redact first.
+  Unknown file: run profile <file.csv> --json --redact instead of opening it.
+  Two files: run join without -o to check the keys, then again with -o.
+  Totals: run stats --json; use --hide for group columns that name people.
+  join and stats exit 0 with warnings; read "warnings" and "skipped".
+  With --json, errors are JSON too: {{"status":"error","error":"..."}}.
+  Patient file: run validate <file.csv> --json --redact first.
   If exit code is 2, inspect issue row and field coordinates.
   Use fix only for safe formatting normalization.
   Never assume that a formatting fix resolves a clinical data issue.
@@ -147,9 +181,16 @@ fn parse_args(
         values: Vec::new(),
     };
 
+    let long_output = "--output".to_string();
     let mut iter = args.iter();
 
     while let Some(argument) = iter.next() {
+        let argument = if argument == "-o" {
+            &long_output
+        } else {
+            argument
+        };
+
         if !argument.starts_with("--") {
             parsed.positional.push(argument.clone());
             continue;
@@ -165,9 +206,11 @@ fn parse_args(
         } else if valued.contains(&name) {
             let value = match inline_value {
                 Some(value) => value,
-                None => iter.next().cloned().ok_or_else(|| {
-                    format!("Option {name} needs a value.")
-                })?,
+                None => iter
+                    .next()
+                    .filter(|value| !value.starts_with("--"))
+                    .cloned()
+                    .ok_or_else(|| format!("Option {name} needs a value."))?,
             };
 
             parsed.values.push((name.to_string(), value));
@@ -558,6 +601,365 @@ fn run_report(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// `--limit N`, or the default that keeps answers short.
+fn limit_from(parsed: &ParsedArgs, default: usize) -> Result<usize, String> {
+    match parsed.value("--limit") {
+        Some(text) => text
+            .parse()
+            .map_err(|_| format!("--limit needs a whole number, got '{text}'")),
+        None => Ok(default),
+    }
+}
+
+/// Split `--group-by a,b` into single column names.
+fn column_names(parsed: &ParsedArgs, option: &str) -> Vec<String> {
+    parsed
+        .values
+        .iter()
+        .filter(|(name, _)| name == option)
+        .flat_map(|(_, value)| value.split(','))
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
+/// Print rows with aligned columns.
+fn print_table(headers: &[String], rows: &[Vec<String>]) {
+    let widths: Vec<usize> = (0..headers.len())
+        .map(|column| {
+            rows.iter()
+                .map(|row| row[column].chars().count())
+                .chain([headers[column].chars().count()])
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+
+    let line = |cells: &[String]| {
+        let cells: Vec<String> = cells
+            .iter()
+            .zip(&widths)
+            .map(|(cell, &width)| format!("{cell:<width$}"))
+            .collect();
+
+        println!("{}", cells.join(" | ").trim_end());
+    };
+
+    line(headers);
+    println!(
+        "{}",
+        widths.iter().map(|&w| "-".repeat(w)).collect::<Vec<_>>().join("-+-")
+    );
+
+    for row in rows {
+        line(row);
+    }
+}
+
+fn run_profile(args: &[String]) -> Result<u8, String> {
+    let parsed = parse_args(
+        &args[2..],
+        &["--json", "--redact", "--decimal-comma"],
+        &["--delimiter"],
+        "profile",
+    )?;
+
+    let [path] = parsed.positional.as_slice() else {
+        return Err(
+            "Usage: data-authenticator profile <file.csv | -> [OPTIONS]".to_string()
+        );
+    };
+
+    let redact = parsed.has("--redact");
+    let table = Table::open(path, &options_from(&parsed)?)?;
+    let columns = profile_table(&table, parsed.has("--decimal-comma"));
+
+    if parsed.has("--json") {
+        println!("{}", profile_to_json(&table, &columns, redact));
+        return Ok(0);
+    }
+
+    println!(
+        "{path}: {} records, {} columns, {}-separated\n",
+        table.records.len(),
+        columns.len(),
+        delimiter_name(table.delimiter)
+    );
+
+    let headers =
+        ["Column", "Type", "Missing", "Distinct", "Misfits", "Min", "Max"]
+            .map(String::from);
+
+    let range = |value: &Option<String>| match value {
+        Some(value) if !redact => value.clone(),
+        _ => "-".to_string(),
+    };
+
+    let rows: Vec<Vec<String>> = columns
+        .iter()
+        .map(|column| {
+            vec![
+                column.name.clone(),
+                column.kind.to_string(),
+                column.missing.to_string(),
+                column.distinct.to_string(),
+                column.misfits.to_string(),
+                range(&column.min),
+                range(&column.max),
+            ]
+        })
+        .collect();
+
+    print_table(&headers, &rows);
+
+    let keys = key_candidates(&table, &columns);
+
+    if !keys.is_empty() {
+        println!("\nUnique in every row (good join keys): {}", keys.join(", "));
+    }
+
+    if table.empty_rows > 0 {
+        println!("Empty rows ignored: {}", table.empty_rows);
+    }
+
+    if let Some(first) = table.misaligned_rows.first() {
+        println!(
+            "WARNING: {} row(s) have more values than the header (first: row {first}).",
+            table.misaligned_rows.len()
+        );
+    }
+
+    Ok(0)
+}
+
+fn run_join(args: &[String]) -> Result<u8, String> {
+    let parsed = parse_args(
+        &args[2..],
+        &["--json", "--force", "--ignore-case"],
+        &["--on", "--type", "--output", "--limit", "--delimiter"],
+        "join",
+    )?;
+
+    let [left_path, right_path] = parsed.positional.as_slice() else {
+        return Err(
+            "Usage: data-authenticator join <left.csv> <right.csv> --on KEY [-o output.csv]"
+                .to_string(),
+        );
+    };
+
+    if left_path == "-" && right_path == "-" {
+        return Err("Only one of the two files can come from stdin.".to_string());
+    }
+
+    let on = parsed.value("--on").ok_or(
+        "Option --on is required: the shared column, or LEFT=RIGHT if the names differ.",
+    )?;
+    let (left_key, right_key) = on.split_once('=').unwrap_or((on, on));
+
+    let options = JoinOptions {
+        left_key,
+        right_key,
+        keep_left: match parsed.value("--type").unwrap_or("inner") {
+            "inner" => false,
+            "left" => true,
+            other => {
+                return Err(format!(
+                    "Unsupported --type value '{other}'. Use: inner or left"
+                ));
+            }
+        },
+        ignore_case: parsed.has("--ignore-case"),
+    };
+
+    let limit = limit_from(&parsed, 10)?;
+    let output = parsed.value("--output");
+    let read_options = options_from(&parsed)?;
+
+    let left = Table::open(left_path, &read_options)?;
+    let right = Table::open(right_path, &read_options)?;
+    let report = check_join(&left, &right, &options)?;
+
+    if let Some(output) = output {
+        write_join(
+            &left,
+            &right,
+            &options,
+            output,
+            &[left_path, right_path],
+            parsed.has("--force"),
+        )?;
+    }
+
+    if parsed.has("--json") {
+        println!("{}", join_to_json(&report, output, limit));
+        return Ok(0);
+    }
+
+    println!("\nDATA AUTHENTICATOR - JOIN REPORT\n");
+
+    let row = |label: &str, left: usize, right: usize| {
+        vec![label.to_string(), left.to_string(), right.to_string()]
+    };
+
+    print_table(
+        &["", "Left file", "Right file"].map(String::from),
+        &[
+            row("Records", report.left_records, report.right_records),
+            row("Matched", report.left_matched, report.right_matched),
+            row(
+                "Without a partner",
+                report.left_unmatched_rows.len(),
+                report.right_unmatched_rows.len(),
+            ),
+            row("Missing keys", report.left_missing_keys, report.right_missing_keys),
+            row(
+                "Duplicate keys",
+                report.left_duplicate_keys,
+                report.right_duplicate_keys,
+            ),
+        ],
+    );
+
+    println!();
+
+    for (side, rows) in [
+        ("Left", &report.left_unmatched_rows),
+        ("Right", &report.right_unmatched_rows),
+    ] {
+        if !rows.is_empty() && limit > 0 {
+            let shown: Vec<String> =
+                rows.iter().take(limit).map(usize::to_string).collect();
+            let more = if rows.len() > limit { ", ..." } else { "" };
+
+            println!("{side} rows without a partner: {}{more}", shown.join(", "));
+        }
+    }
+
+    for warning in &report.warnings {
+        println!("WARNING: {warning}");
+    }
+
+    match output {
+        Some(output) => {
+            println!("Joined file: {output} ({} records)", report.output_records);
+        }
+        None => println!(
+            "Check only: the join would give {} records. Add -o FILE to save it.",
+            report.output_records
+        ),
+    }
+
+    Ok(0)
+}
+
+fn run_stats(args: &[String]) -> Result<u8, String> {
+    if args.iter().any(|argument| argument == "--redact") {
+        return Err(
+            "stats has no --redact. Use --hide COLUMN for group columns with private values."
+                .to_string(),
+        );
+    }
+
+    let parsed = parse_args(
+        &args[2..],
+        &["--json", "--force", "--decimal-comma"],
+        &[
+            "--group-by", "--sum", "--avg", "--min", "--max", "--hide",
+            "--output", "--limit", "--delimiter",
+        ],
+        "stats",
+    )?;
+
+    let [path] = parsed.positional.as_slice() else {
+        return Err(
+            "Usage: data-authenticator stats <file.csv | -> [--group-by COL] [--sum|--avg|--min|--max COL]"
+                .to_string(),
+        );
+    };
+
+    let mut options = StatsOptions {
+        group_by: column_names(&parsed, "--group-by"),
+        hide: column_names(&parsed, "--hide"),
+        decimal_comma: parsed.has("--decimal-comma"),
+        ..StatsOptions::default()
+    };
+
+    for calculation in [
+        Calculation::Sum,
+        Calculation::Avg,
+        Calculation::Min,
+        Calculation::Max,
+    ] {
+        let option = format!("--{}", calculation.as_str());
+
+        for name in column_names(&parsed, &option) {
+            options.calculations.push((calculation, name));
+        }
+    }
+
+    let limit = limit_from(&parsed, 50)?;
+    let output = parsed.value("--output");
+    let table = Table::open(path, &options_from(&parsed)?)?;
+    let report = calculate_stats(&table, &options)?;
+
+    if let Some(output) = output {
+        write_stats(
+            &report,
+            &table,
+            &options,
+            output,
+            path,
+            parsed.has("--force"),
+        )?;
+    }
+
+    if parsed.has("--json") {
+        println!("{}", stats_to_json(&report, output, limit));
+        return Ok(0);
+    }
+
+    let rows: Vec<Vec<String>> = report
+        .groups
+        .iter()
+        .take(limit)
+        .map(|(key, values)| {
+            key.iter()
+                .cloned()
+                .chain(values.iter().map(|value| value.to_text()))
+                .collect()
+        })
+        .collect();
+
+    println!("{path}: {} records\n", report.records);
+    print_table(&report.headers, &rows);
+    println!();
+
+    if rows.len() < report.groups.len() {
+        println!(
+            "Showing {} of {} groups. Use --limit N or -o FILE for more.",
+            rows.len(),
+            report.groups.len()
+        );
+    }
+
+    for entry in &report.skipped {
+        println!(
+            "Left out in '{}': {} missing, {} not usable",
+            entry.column, entry.missing, entry.not_usable
+        );
+
+        if entry.not_usable > 0 && !options.decimal_comma {
+            println!("  (For numbers such as 3,50 add --decimal-comma.)");
+        }
+    }
+
+    if let Some(output) = output {
+        println!("Saved to: {output}");
+    }
+
+    Ok(0)
+}
+
 fn run() -> Result<u8, String> {
     let args: Vec<String> = env::args().collect();
 
@@ -602,6 +1004,9 @@ fn run() -> Result<u8, String> {
             run_import(&args)?;
             Ok(0)
         }
+        "profile" => run_profile(&args),
+        "join" => run_join(&args),
+        "stats" => run_stats(&args),
         "report" => {
             run_report(&args)?;
             Ok(0)
@@ -639,7 +1044,13 @@ fn main() {
     match run() {
         Ok(code) => process::exit(code as i32),
         Err(error) => {
-            eprintln!("Error: {error}");
+            // An agent that asked for JSON gets JSON, also when it fails.
+            if env::args().any(|argument| argument == "--json") {
+                println!("{}", error_to_json(&error));
+            } else {
+                eprintln!("Error: {error}");
+            }
+
             process::exit(1);
         }
     }
