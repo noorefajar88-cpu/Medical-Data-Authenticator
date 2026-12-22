@@ -41,7 +41,7 @@ On Linux and macOS, run `chmod +x` on the file first. If macOS blocks it, run `x
 | `report` | Saves the result of the check as a text file | Patient files |
 | `clean` or `fix` | Saves a cleaned copy | Any CSV |
 | `profile` | Shows column types, missing values and ranges | Any CSV |
-| `join` | Combines two files and warns about duplicates | Any CSV |
+| `join` | Combines two files and reports unmatched and duplicate keys | Any CSV |
 | `stats` | Count, sum, average, minimum and maximum per group | Any CSV |
 | `import` | Counts the records | Any CSV |
 | `context` | Explains the tool to an AI agent | – |
@@ -75,7 +75,7 @@ The agent gets short JSON with hidden patient IDs. In scripts, the tool never wa
 
 ### What `clean` changes
 
-- **Changed:** extra spaces, blood groups (`o+` → `O+`) and dates (`16.10.2026` → `2026-10-16`).
+- **Changed:** extra spaces in every column, blood groups (`o+` → `O+`) in a `blood_group` column, and dates (`16.10.2026` → `2026-10-16`) in a `date` column.
 - **Never changed:** your original file, and missing, impossible or duplicate values. The tool never guesses medical information.
 
 ## Options
@@ -120,11 +120,11 @@ Tokens an AI agent needs for 10,000 rows, counted with OpenAI's `o200k_base` tok
 | 10% | 174,318 | 46,573 (73.2% saved) | 2,411 (98.6% saved) |
 | 30% | 173,610 | 140,379 (19.1% saved) | 2,430 (98.6% saved) |
 
-For fewer than about 300 rows, reading the file directly can be shorter. Repeat the test with `scripts/token_benchmark.py`.
+For files with only a few rows, reading the file directly is shorter. Repeat the test with `scripts/token_benchmark.py`.
 
 ## Tests
 
-`cargo test` runs 72 automated tests, including German Excel files, broken quotes and a file with 200,000 rows. Files are read into memory: 1 million rows (35 MB) need about 180 to 340 MB.
+`cargo test` runs 72 automated tests, including German Excel files, broken quotes and a file with 200,000 rows. Files are read into memory: 1 million rows (35 MB) need about 170 to 340 MB, and joining two such files about 1 GB.
 
 ## Pricing and marketing
 
@@ -136,7 +136,7 @@ For fewer than about 300 rows, reading the file directly can be shorter. Repeat 
 
 **Target group:** People who use AI agents with CSV files, and data teams that work with private files.
 
-**How users find it:** Developers find the tool through GitHub topics and the website demo. It is free and needs no account, so it is easy to try. Teams that use it every day can later pay for the planned offers.
+**How users find it:** Developers can find the tool through GitHub topics and the website demo. It is free and needs no account, so it is easy to try. Teams that use it every day can later pay for the planned offers.
 
 ## Privacy and limitations
 
