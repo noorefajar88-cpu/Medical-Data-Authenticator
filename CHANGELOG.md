@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-22)
 
 ### Fixed
 - A quote that is never closed is now an error with its row number. Before, the rows after it were hidden in one cell and `validate` could report a file with bad rows as valid.
